@@ -1,0 +1,534 @@
+[
+ {
+  "pr": 40,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g40_0",
+      "finding": "W3",
+      "why": "Error-level debug logs"
+     },
+     {
+      "golden": "g40_1",
+      "finding": "W1",
+      "why": "ticker 10m->1m"
+     }
+    ],
+    "matched_findings": [
+     "W3",
+     "W1",
+     "W2",
+     "W4"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g40_0",
+      "finding": "X2",
+      "why": "Error-level debug logs"
+     },
+     {
+      "golden": "g40_1",
+      "finding": "X1",
+      "why": "ticker 10m->1m, DB load"
+     }
+    ],
+    "matched_findings": [
+     "X2",
+     "X1",
+     "X3",
+     "X4",
+     "X5",
+     "X6",
+     "X7"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g40_0",
+      "finding": "Y1",
+      "why": "Error-level debug logs"
+     },
+     {
+      "golden": "g40_1",
+      "finding": "Y2",
+      "why": "ticker 10m->1m, DB load"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y2"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g40_0",
+      "finding": "Z2",
+      "why": "Error-level debug logs"
+     },
+     {
+      "golden": "g40_1",
+      "finding": "Z1",
+      "why": "ticker 10m->1m, DB load"
+     }
+    ],
+    "matched_findings": [
+     "Z2",
+     "Z1",
+     "Z3",
+     "Z4",
+     "Z5",
+     "Z6",
+     "Z7"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 41,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g41_0",
+      "finding": "W1",
+      "why": "missing key on GrafanaRuleListItem"
+     },
+     {
+      "golden": "g41_1",
+      "finding": "W2",
+      "why": "silence drawer never renders without ruler rule"
+     }
+    ],
+    "matched_findings": [
+     "W1",
+     "W2"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g41_0",
+      "finding": "X4",
+      "why": "missing key"
+     },
+     {
+      "golden": "g41_1",
+      "finding": "X3",
+      "why": "silence drawer dead action"
+     }
+    ],
+    "matched_findings": [
+     "X4",
+     "X3"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g41_0",
+      "finding": "Y2",
+      "why": "missing key"
+     },
+     {
+      "golden": "g41_1",
+      "finding": "Y1",
+      "why": "silence drawer guarded by ruler rule"
+     }
+    ],
+    "matched_findings": [
+     "Y2",
+     "Y1"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g41_0",
+      "finding": "Z11",
+      "why": "missing key"
+     },
+     {
+      "golden": "g41_1",
+      "finding": "Z1",
+      "why": "silence drawer never renders"
+     }
+    ],
+    "matched_findings": [
+     "Z11",
+     "Z1"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 42,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g42_0",
+      "finding": "W8",
+      "why": "host.sub! on nil"
+     },
+     {
+      "golden": "g42_1",
+      "finding": "W9",
+      "why": "update/destroy nil record"
+     },
+     {
+      "golden": "g42_2",
+      "finding": "W5",
+      "why": "input host not lowercased"
+     },
+     {
+      "golden": "g42_3",
+      "finding": "W2",
+      "why": "migrated hosts not normalized"
+     },
+     {
+      "golden": "g42_4",
+      "finding": "W17",
+      "why": "fabricator files swapped"
+     },
+     {
+      "golden": "g42_5",
+      "finding": "W3",
+      "why": "'#{h}' SQL interpolation"
+     },
+     {
+      "golden": "g42_6",
+      "finding": "W1",
+      "why": "[0]['id'] on empty result"
+     }
+    ],
+    "matched_findings": [
+     "W8",
+     "W9",
+     "W5",
+     "W2",
+     "W17",
+     "W3",
+     "W1"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g42_0",
+      "finding": "X16",
+      "why": "host.sub! on nil"
+     },
+     {
+      "golden": "g42_1",
+      "finding": "X17",
+      "why": "where(id).first nil"
+     },
+     {
+      "golden": "g42_3",
+      "finding": "X2",
+      "why": "migrated hosts not normalized"
+     },
+     {
+      "golden": "g42_4",
+      "finding": "X8",
+      "why": "fabricators swapped"
+     },
+     {
+      "golden": "g42_5",
+      "finding": "X2",
+      "why": "'#{h}' unquoted, bind or quote"
+     },
+     {
+      "golden": "g42_6",
+      "finding": "X1",
+      "why": "[0]['id'] without row check"
+     }
+    ],
+    "matched_findings": [
+     "X16",
+     "X17",
+     "X2",
+     "X8",
+     "X1"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g42_4",
+      "finding": "Y2",
+      "why": "fabricators swapped"
+     },
+     {
+      "golden": "g42_5",
+      "finding": "Y1",
+      "why": "'#{h}' SQL injection"
+     }
+    ],
+    "matched_findings": [
+     "Y2",
+     "Y1"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g42_0",
+      "finding": "Z6",
+      "why": "host.sub! nil check"
+     },
+     {
+      "golden": "g42_1",
+      "finding": "Z8",
+      "why": "update/destroy nil -> NoMethodError"
+     },
+     {
+      "golden": "g42_2",
+      "finding": "Z7",
+      "why": "argument not lowercased"
+     },
+     {
+      "golden": "g42_3",
+      "finding": "Z2",
+      "why": "migrated hosts not normalized"
+     },
+     {
+      "golden": "g42_4",
+      "finding": "Z13",
+      "why": "fabricators swapped"
+     },
+     {
+      "golden": "g42_5",
+      "finding": "Z2",
+      "why": "interpolated into SQL unquoted"
+     },
+     {
+      "golden": "g42_6",
+      "finding": "Z1",
+      "why": "[0]['id'] on empty result"
+     }
+    ],
+    "matched_findings": [
+     "Z6",
+     "Z8",
+     "Z7",
+     "Z2",
+     "Z13",
+     "Z1"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 43,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g43_0",
+      "finding": "W1",
+      "why": "h5 a 30%->70% light"
+     },
+     {
+      "golden": "g43_1",
+      "finding": "W4",
+      "why": "user .name 30%->50%"
+     },
+     {
+      "golden": "g43_2",
+      "finding": "W2",
+      "why": "70%->30% light, darker (modal)"
+     },
+     {
+      "golden": "g43_3",
+      "finding": "W1",
+      "why": "h5 a 30%->70%"
+     },
+     {
+      "golden": "g43_4",
+      "finding": "W4",
+      "why": "mobile user .name 50% wrong"
+     }
+    ],
+    "matched_findings": [
+     "W1",
+     "W4",
+     "W2"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g43_0",
+      "finding": "X1",
+      "why": "h5 a swapped 30/70"
+     },
+     {
+      "golden": "g43_1",
+      "finding": "X2",
+      "why": "desktop .name 30->50"
+     },
+     {
+      "golden": "g43_2",
+      "finding": "X3",
+      "why": "70%->30% inverted (modal)"
+     },
+     {
+      "golden": "g43_3",
+      "finding": "X1",
+      "why": "h5 a 30->70"
+     },
+     {
+      "golden": "g43_4",
+      "finding": "X5",
+      "why": "mobile .name should be 30/70"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X2",
+     "X3",
+     "X5"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g43_0",
+      "finding": "Y1",
+      "why": "h5 a swapped"
+     },
+     {
+      "golden": "g43_1",
+      "finding": "Y4",
+      "why": "desktop .name 30->50"
+     },
+     {
+      "golden": "g43_2",
+      "finding": "Y2",
+      "why": "70%->30% swapped (modal)"
+     },
+     {
+      "golden": "g43_3",
+      "finding": "Y1",
+      "why": "h5 a 30->70"
+     },
+     {
+      "golden": "g43_4",
+      "finding": "Y5",
+      "why": "mobile .name 50/50 wrong"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y4",
+     "Y2",
+     "Y5"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g43_0",
+      "finding": "Z1",
+      "why": "h5 a 30->70"
+     },
+     {
+      "golden": "g43_1",
+      "finding": "Z2",
+      "why": "desktop .name 30->50"
+     },
+     {
+      "golden": "g43_2",
+      "finding": "Z3",
+      "why": "70%->30% inverted (modal)"
+     },
+     {
+      "golden": "g43_3",
+      "finding": "Z1",
+      "why": "h5 a 30->70"
+     },
+     {
+      "golden": "g43_4",
+      "finding": "Z5",
+      "why": "mobile .name should be 30/70"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z2",
+     "Z3",
+     "Z5"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 45,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g45_0",
+      "finding": "W1",
+      "why": "TopicUser find_by nil"
+     },
+     {
+      "golden": "g45_1",
+      "finding": "W10",
+      "why": "stopNotificiationsText typo"
+     }
+    ],
+    "matched_findings": [
+     "W1",
+     "W10"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g45_0",
+      "finding": "X1",
+      "why": "tu nil not checked"
+     },
+     {
+      "golden": "g45_1",
+      "finding": "X4",
+      "why": "stopNotificiationsText typo"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g45_0",
+      "finding": "Y3",
+      "why": "find_by nil -> NoMethodError"
+     },
+     {
+      "golden": "g45_1",
+      "finding": "Y11",
+      "why": "misspelled property"
+     }
+    ],
+    "matched_findings": [
+     "Y3",
+     "Y11"
+    ]
+   },
+   "Z": {
+    "matches": [],
+    "matched_findings": []
+   }
+  }
+ }
+]

@@ -1,0 +1,21 @@
+MODE: STEP
+GOAL: Optimize spans buffer insertion with eviction during insert (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr37 (git repo, checked out at SNAPSHOT)
+BASE: 28e3db2520d4ea28c57b08da57b83917ba7b2e15
+SNAPSHOT: 8ab88145113dd23a930e23b9cbbcf8b30e4c0b17
+SIZE: MEDIUM (212 lines, 9 files)
+DIFF: git -C <bench>/repos/pr37 diff 28e3db2520d4ea28c57b08da57b83917ba7b2e15 8ab88145113dd23a930e23b9cbbcf8b30e4c0b17 -- <file>
+FILES:
+M	src/sentry/api/endpoints/organization_auditlogs.py
+M	src/sentry/api/paginator.py
+M	src/sentry/scripts/spans/add-buffer.lua
+M	src/sentry/spans/buffer.py
+M	src/sentry/spans/consumers/process/factory.py
+M	src/sentry/utils/cursors.py
+M	tests/sentry/spans/consumers/process/test_consumer.py
+M	tests/sentry/spans/consumers/process/test_flusher.py
+M	tests/sentry/spans/test_buffer.py
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

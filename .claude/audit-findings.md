@@ -1,0 +1,129 @@
+# Audit findings
+
+Written by /audit. Commit it with your work.
+[ ] open, [x] fixed, [~] accepted (the owner chose to leave it; it isn't reported again).
+Each line: ID | severity | kind | where | finding | dates
+
+- [x] 26612 | BLOCKER | broken-flow | src/SKILL.template.md:33 | Recheck recommended for any open findings and based on audits that stopped before review; new step code can skip review | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] d50a2 | FIX | broken-flow | src/findings.sh:76 | Accepted scan findings (secrets, env files) are re-added as new open blockers | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] 09e5b | FIX | config | src/checkpoint.sh:60 | Gitignore advice un-ignores only the log, not the findings file | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] b481f | FIX | other | src/auditor.md:33 | Recheck verdict counts open findings from earlier steps | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] 89e86 | NIT | error-handling | src/findings.sh:48 | Bad list/count filter does not show usage | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] 9bde4 | NIT | broken-flow | src/SKILL.template.md:59 | MODE list and rule 5 omit RECHECK | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] 96a7d | NIT | config | src/SKILL.template.md:17 | Helper lookup accepts older helpers without findings.sh | found 2026-11-28 @f7ac796 | fixed 2026-11-28
+- [x] 957bb | FIX | broken-flow | src/collect.sh:174 | Recheck readiness ignores findings still open after a recheck and untagged 1.1 findings | found 2026-11-28 @5c63ca2 | fixed 2026-11-28
+- [x] dbc0e | FIX | missing-feature | src/collect.sh:465 | Supabase project not found when its URL is only in a gitignored env file; advisors silently skipped | found 2026-11-28 @5c63ca2 | fixed 2026-11-28
+- [x] 26823 | FIX | broken-flow | src/findings.sh:83 | Accepted check hides any new finding of the same kind at the same place | found 2026-11-28 @5c63ca2 | fixed 2026-11-28
+- [x] 1bb5a | NIT | broken-flow | src/collect.sh:160 | A recheck that stopped blocks every later recheck | found 2026-11-28 @5c63ca2 | fixed 2026-11-28
+- [x] 66d58 | NIT | config | build.py:21 | Version still 1.1; argument hint missing new commands | found 2026-11-28 @5c63ca2 | fixed 2026-11-28
+- [x] 618f6 | FIX | broken-flow | src/guard.sh:100 | Uncommitted files in the audit snapshot count as unaudited when pushing | found 2026-11-28 @dd06a64 | fixed 2026-11-28
+- [x] 48cc0 | FIX | broken-flow | src/guard.sh:100 | Audited work flagged after a branch switch, a merge or in a fresh clone | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] da401 | FIX | broken-flow | src/guard.sh:45 | Renaming the old hook breaks hook managers that dispatch on the file name | found 2026-11-28 @dd06a64 | fixed 2026-11-28
+- [x] 31422 | NIT | error-handling | src/guard.sh:53 | Any guard error stops the push, even in warn mode | found 2026-11-28 @dd06a64 | fixed 2026-11-28
+- [x] e37c3 | NIT | missing-feature | src/guard.sh:96 | Only a push of the current commit is checked | found 2026-11-28 @dd06a64 | fixed 2026-11-28
+- [x] b95cd | FIX | broken-flow | src/guard.sh:190 | Guard counts a blocker fixed on another branch as open after a merge | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] f62c7 | FIX | broken-flow | src/guard.sh:123 | Every pushed branch judged by the checked-out branch log | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] 550bb | FIX | config | src/guard.sh:70 | A symlinked shared hook gets edited and committed | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] 47216 | FIX | broken-flow | src/guard.sh:73 | fish, pwsh and csh hooks get sh code added and break every push | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] 2b0f3 | FIX | performance | src/guard.sh:149 | Big pushes take minutes: two git calls per file per snapshot | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] f2a86 | NIT | other | src/collect.sh:31 | Usage message misses --excludes | found 2026-11-28 @c97eabe | fixed 2026-11-28
+- [x] 2d90c | FIX | broken-flow | src/guard.sh:196 | A conflicted merge resolved with new code counts as a clean merge of audited versions | found 2026-11-28 @579167e | fixed 2026-11-28
+- [x] 03e11 | FIX | broken-flow | src/guard.sh:183 | Merge commits never examined; edits made in a merge of pushed branches pass silently | found 2026-11-28 @579167e | fixed 2026-11-28
+- [x] 78bd9 | FIX | performance | src/guard.sh:200 | Full-history walk per unaudited file makes pushes slow in long histories | found 2026-11-28 @ed94540 | fixed 2026-11-28
+- [x] 36e70 | NIT | other | src/guard.sh:120 | Status says off when the guard runs from a shared symlinked hook | found 2026-11-28 @ed94540 | fixed 2026-11-28
+- [x] 2d8e5 | FIX | broken-flow | src/guard.sh:212 | A file renamed on one side of a clean merge is flagged as unaudited | found 2026-11-28 @ed94540 | fixed 2026-11-28
+- [x] b0168 | FIX | performance | src/guard.sh:209 | Each visited commit redoes merge-tree and reloads all audited versions: 51s for 3000 files and 20 audited merges | found 2026-11-28 @918a642 | fixed 2026-11-28
+- [x] f7519 | FIX | broken-flow | src/guard.sh:187 | A push changing only excluded files warns when no audit has passed | found 2026-11-28 @918a642 | fixed 2026-11-28
+- [x] 28ea0 | NIT | other | tests/lint.sh:14 | Lint misses NR==FNR spacing variants | found 2026-11-28 @918a642 | fixed 2026-11-28
+- [x] b1f7f | NIT | leftover | src/findings.sh:54 | A failed fold leaves a .tmp file behind | found 2026-11-28 @918a642 | fixed 2026-11-28
+- [x] ee545 | FIX | other | tests/run.sh:461 | Speed test never creates merges (fast-forwards), so it would not catch the slowness returning | found 2026-11-28 @a973e48 | fixed 2026-11-28
+- [x] 1c495 | NIT | other | tests/lint.sh:14 | Lint misses the FNR==NR spelling | found 2026-11-28 @a973e48 | fixed 2026-11-28
+- [x] df001 | FIX | broken-flow | src/ui.mjs:402 | A link with a bare % (e.g. /deals/50%-off) crashes the whole UI check (decodeURIComponent throws) | found 2026-11-28 @0c771a4 | fixed 2026-11-28
+- [x] 986bb | FIX | broken-flow | src/ui.mjs:185 | Static server doesn't redirect /blog to /blog/, so relative images in that page report false 404s | found 2026-11-28 @27398aa | fixed 2026-11-28
+- [x] 4bde0 | FIX | other | src/findings.sh:173 | sync closes findings for pages whose checks didn't all run (link limit, deadline, failed probe) | found 2026-11-28 @0c771a4 | fixed 2026-11-28
+- [x] bb549 | NIT | error-handling | src/ui.mjs:475 | Crash reason shows only stack frames, not the error message | found 2026-11-28 @0c771a4 | fixed 2026-11-28
+- [x] 8f2af | NIT | broken-flow | src/ui.mjs:212 | Zero-dependency and Yarn PnP apps are refused for missing node_modules | found 2026-11-28 @0c771a4 | fixed 2026-11-28
+- [x] 521f5 | NIT | other | src/ui.mjs:263 | log_out / sign_out (underscore) links are followed | found 2026-11-28 @0c771a4 | fixed 2026-11-28
+- [x] 8d4f7 | FIX | error-handling | src/findings.sh:75 | Long Cyrillic summaries are cut mid-character; the findings file then reads as binary and list/brief show nothing | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 9903b | FIX | data-loss | src/rules.sh:70 | A long rule ending in (BLOCKER) loses the suffix to the length cut and is silently downgraded to FIX | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 09884 | FIX | secret | src/findings.sh:103 | A secret quoted in a finding summary is written unredacted into the committed findings file | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 14e1a | NIT | other | src/findings.sh:139 | set does not validate IDs as 5 hex characters | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] f3c15 | NIT | missing-feature | src/findings.sh:216 | TO RECHECK list is cut at 40 with no "+N more" line | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 982f8 | NIT | other | src/rules.sh:72 | Lower-case (blocker) suffix is not recognised and the rule is downgraded | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 6d926 | FIX | other | tests/run.sh:471 | UI tests are silently skipped when Chrome isn't on PATH (Mac, downloaded headless shell); summary doesn't say so | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 7f304 | NIT | missing-feature | tests/run.sh:546 | No installer tests for the global file list, helper lookup, upgrade or .bak of foreign helpers | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 999fd | NIT | config | src/page.html:390 | FAQ claims the only file written is the log; findings, rules, .gitattributes and the hook are written too | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 39b7c | NIT | error-handling | build.py:120 | Project install during an unfinished merge prints a fallback command that fails again | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] a6f21 | FIX | secret | src/collect.sh:417 | Leftovers scan prints the raw added line, so a key inside a console.log line is shown in full | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] b21ac | FIX | secret | src/collect.sh:255 | Secret scan skips committed build output (dist/, .next/, *.min.js), where keys baked in at build time end up | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 5032b | FIX | other | src/collect.sh:286 | Background processes started by a check that exits normally are left running | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] a50c7 | FIX | deps | src/collect.sh:440 | Lockfile-only changes report "nothing to audit" and the dependency check never runs | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 14dac | NIT | other | src/collect.sh:65 | Folders named build/ or coverage/ holding real source are left out with no note | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] a0694 | NIT | other | src/collect.sh:186 | With AUDIT_BASE set, a recheck's note names the wrong starting point | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 4b900 | NIT | other | src/checkpoint.sh:56 | An existing .claude/.gitattributes never gets the merge=union lines | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] af68d | BLOCKER | missing-feature | src/SKILL.template.md:127 | An auditor's NOT COVERED list is ignored: PASS/NOTES still moves the checkpoint over files nobody reviewed (also full-mode areas past 60 folders) | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 946f3 | FIX | broken-flow | src/SKILL.template.md:109 | UI steps rely on a shell variable surviving between Bash calls; UI findings get saved untagged and then confuse rechecks | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 2c1a8 | FIX | broken-flow | src/SKILL.template.md:56 | Quick with a failing check can be logged STOPPED instead of QUICK, which blocks recheck | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] f829e | FIX | broken-flow | src/SKILL.template.md:63 | Quick stops before the step that records findings, so its findings are never saved and accepted secrets fail every quick | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 3983c | FIX | broken-flow | src/SKILL.template.md:87 | After a PARTIAL recheck, still-open findings are retagged to a snapshot the next recheck doesn't use, so they are never re-verified | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 61981 | FIX | broken-flow | src/SKILL.template.md:94 | Integration auditor gets no KNOWN FINDINGS or SNAPSHOT, so accepted findings can be re-reported | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] fba76 | FIX | secret | src/SKILL.template.md:112 | UI check text (console errors, page addresses with query strings) goes into the committed findings file unscrubbed | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] c49ef | FIX | missing-feature | src/SKILL.template.md:20 | No-helpers fallback audit never sees new uncommitted files | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 533fb | NIT | other | src/auditor.md:29 | RECHECK output shape has no FIXED line for other open findings | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 1a575 | NIT | other | src/SKILL.template.md:114 | UI report doesn't pass on the PARTLY CHECKED line | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 052ed | NIT | other | src/SKILL.template.md:92 | Full-audit cost line leaves out the UI screenshot auditor and the verify pass | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 67a16 | FIX | error-handling | src/ui.mjs:56 | App child processes survive when the launcher exits first; the process group is never killed in that case | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 359e4 | FIX | broken-flow | src/ui.mjs:380 | A page that redirects to another site (hosted sign-in) is judged as the user's own page and marked checked | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] a73bb | FIX | broken-flow | src/ui.mjs:326 | A link that downloads a file is reported as a broken link (ERR_ABORTED) | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] f8ecf | FIX | broken-flow | src/ui.mjs:296 | Expected 401/403 from a background request (signed-out session check) is reported as a failure on every page | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 33626 | FIX | broken-flow | src/ui.mjs:390 | A page that didn't finish loading is still listed as checked, so sync can close findings that weren't verified | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] e7bfb | FIX | input-validation | src/ui.mjs:347 | A vertical bar in a page address corrupts the findings line and the finding can never auto-close | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] b4087 | NIT | injection | src/ui.mjs:303 | Page-controlled console text flows into the committed findings file and later auditor briefs unmarked | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 4f195 | NIT | data-loss | src/ui.mjs:271 | Risky-link list misses GET links such as accept, approve, confirm, archive, revoke, mark-read | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 84833 | NIT | performance | src/ui.mjs:425 | The check can run about 2 minutes past its own time limit | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 618fe | BLOCKER | broken-flow | src/guard.sh:161 | Guard trusts the commit HEAD at audit time as audited; a bug committed, then fixed only in the working copy and passed on recheck, is pushed with no warning even in strict mode | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 0acda | FIX | broken-flow | src/guard.sh:43 | In a hook whose shebang sets errexit, a broken guard stops the push even in warn mode | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 5ec1f | FIX | broken-flow | src/guard.sh:96 | guard on makes a deliberately disabled (non-executable) pre-push hook start running; off doesn't restore it | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 502c5 | NIT | broken-flow | src/guard.sh:46 | On an up-to-date push the project's own hook is handed one empty line instead of no input | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 859cf | FIX | data-loss | src/findings.sh:107 | An accepted scan secret comes back as a new BLOCKER when its line number shifts (matched on exact file:line) | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 6134d | FIX | broken-flow | src/ui.mjs:464 | Accepted or open UI findings are matched with the screen-size suffix, so the same problem seen on a different size is re-reported or wrongly marked fixed | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] 326e8 | FIX | broken-flow | src/SKILL.template.md:107 | UI-check blockers are sent to the code verifier, which can't read ui: places; a refuted one stays open in the findings file but drops from the report | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] baf98 | FIX | performance | src/collect.sh:178 | After a FAIL whose findings were all accepted there is no recheck path; the whole failed step is paid for again or accept skips newer work | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] beab6 | NIT | error-handling | src/SKILL.template.md:107 | No rule for SNAPSHOT_FAILED or BAD_AUDIT_BASE; the failure text can end up as a finding's tag | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] da5b8 | NIT | missing-feature | src/SKILL.template.md:109 | UI screenshot auditor is not given the project rules | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] fc3c1 | NIT | other | src/ui.mjs:384 | Same broken link gets different wording by check path and records only the first linking page, causing duplicate/fixed churn | found 2026-11-28 @5f1cadd | fixed 2026-11-28
+- [x] e5c41 | FIX | i18n | src/rules.sh:76 | Rule length limit counts bytes, so a Cyrillic rule over about 150 characters is refused as "over 300 characters" | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] fbfa5 | NIT | error-handling | src/findings.sh:273 | One grep in brief lacks -a, so a findings file corrupted before the fix drops lines from OTHER OPEN | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 2f997 | NIT | error-handling | tests/run.sh:708 | The v1.1 upgrade test is skipped silently in a shallow clone | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] f74da | FIX | secret | src/collect.sh:229 | Recheck says NOTHING_CHANGED when only excluded files (dist/, build/) changed, skipping the secret scan and moving the checkpoint past them | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 376e6 | FIX | secret | src/collect.sh:479 | An accepted secret with a fingerprint still matches on place alone, so a different key on the same line is hidden | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 40aca | NIT | other | src/checkpoint.sh:63 | Appending merge lines to a .gitattributes without a final newline corrupts its last rule | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] c3b24 | FIX | broken-flow | src/SKILL.template.md:64 | Lockfile-only runs log and move the checkpoint before the LEFT OUT check, skipping real source in build/ | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 944df | FIX | broken-flow | src/SKILL.template.md:129 | NOT COVERED rule contradicts leaving out fixtures/vendor in full audits, so such projects can never pass | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] c2798 | FIX | broken-flow | src/SKILL.template.md:89 | New findings from a PARTIAL recheck are tagged so the next recheck never includes them | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] e36c2 | NIT | other | src/auditor.md:43 | UI mode puts unopened screenshots under NOT COVERED, which forces PARTIAL in a full audit | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] afb04 | NIT | broken-flow | src/SKILL.template.md:65 | LEFT OUT says add to FILES, but full mode has areas, not FILES | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 5bf09 | FIX | broken-flow | src/ui.mjs:474 | An unchecked link marks only its first-found page partial, but its finding sits at another page, which sync can wrongly close | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] e7c36 | FIX | broken-flow | src/ui.mjs:351 | A page with a never-ending connection (EventSource, long polling) is always partly checked, so its findings never close | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 82cf2 | FIX | secret | src/ui.mjs:500 | Page addresses with session=, code= or sig= values are written unredacted to findings, checked list and output | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 06e44 | NIT | other | src/ui.mjs:292 | Risky-link words match inside normal paths (/banner, /publications), so those pages are skipped without a note | found 2026-11-28 @9ca2d58 | fixed 2026-11-28
+- [x] 23ae0 | BLOCKER | broken-flow | src/SKILL.template.md:65 | A recheck that finds only lockfile or build-output changes logs PASS and moves the checkpoint while the failed audit's blockers are still open | found 2026-11-28 @793f012 | fixed 2026-11-28
+- [x] 27822 | NIT | broken-flow | src/SKILL.template.md:116 | The UI report doesn't pass on the NOT FOLLOWED line | found 2026-11-28 @793f012 | fixed 2026-11-28
+- [x] 5dd56 | BLOCKER | broken-flow | src/ui.mjs:320 | Slow fetch/XHR calls no longer count as loading, so an API error after 1.5s is missed and an open finding is wrongly closed | found 2026-11-28 @793f012 | fixed 2026-11-28
+- [x] 00cef | BLOCKER | data-loss | src/ui.mjs:292 | Whole-word risky matching follows /deletepost.php, /resetpassword, /clearcart, /unblock and similar links that change data | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] 04ac5 | FIX | secret | src/ui.mjs:289 | ui.mjs and findings.sh redact page-address parameters differently (state=, key=, auth=), so findings never close and values leak in checked.txt | found 2026-11-28 @793f012 | fixed 2026-11-28
+- [x] 393e1 | NIT | secret | src/ui.mjs:302 | The start address isn't redacted like page keys, so home-page problems lose BLOCKER severity when the URL has a token | found 2026-11-28 @793f012 | fixed 2026-11-28
+- [x] c7ad9 | FIX | broken-flow | src/ui.mjs:296 | Prefix matching skips ordinary pages such as /archives, /clearance, /confirmation, /acceptable-use | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] ac5b0 | FIX | broken-flow | src/ui.mjs:484 | A found page cut off by the time limit before its phone check appears in no output line | found 2026-11-28 @a46639e | fixed 2026-11-28
+- [x] 3500f | FIX | broken-flow | src/SKILL.template.md:65 | After npm audit fix (lockfile only), a recheck can never confirm the deps finding, so it is stuck open | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] d8526 | BLOCKER | secret | src/SKILL.template.md:65 | A lockfile-only recheck marks a secret finding fixed because the scan reads only changed lines, moving the checkpoint past a live key | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] b7081 | FIX | broken-flow | src/SKILL.template.md:65 | A deps finding is marked fixed when DEPENDENCIES doesn't name the package, though it names at most 8 and may not have run | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] a7a1d | FIX | data-loss | src/ui.mjs:298 | Common GET actions are followed: add-to-cart, cart/add, restore, resend, favorite, upvote/downvote, bulkdelete | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] fa90c | NIT | broken-flow | src/ui.mjs:300 | /follow-us is now skipped | found 2026-11-28 @a178b85 | fixed 2026-11-28
+- [x] 6fa12 | NIT | other | tests/run.sh | No test for a page cut off by the time limit before its phone check | found 2026-11-28 @4305a80 | fixed 2026-11-28
+- [x] f4580 | FIX | data-loss | src/ui.mjs:302 | Follow links (/follow/5, /users/5/follow) are visited again | found 2026-11-28 @4305a80 | fixed 2026-11-28
+- [x] 9ffc4 | FIX | broken-flow | src/ui.mjs:296 | log-out/sign-out match inside words, so /blog-outreach and /catalog-outlet are skipped | found 2026-11-28 @4305a80 | fixed 2026-11-28
+- [x] b3e6d | FIX | broken-flow | src/ui.mjs:298 | favorite and add hit blog slugs (/blog/my-favorite-tools, /help/add-a-team-member), which are skipped | found 2026-11-28 @4305a80 | fixed 2026-11-28
+- [x] d85eb | NIT | broken-flow | src/SKILL.template.md:65 | The lockfile-only recheck rule could close deps findings an auditor reported, not only ones from the package check | found 2026-11-28 @4305a80 | fixed 2026-11-28
+- [x] db693 | FIX | data-loss | src/ui.mjs:305 | A short verb after an object word (/poll_vote.php, /postLike, /cart_add.php, /vote-up) is followed again | found 2026-11-28 @110bbcf | fixed 2026-11-28
+- [x] 62bd6 | NIT | broken-flow | src/ui.mjs:296 | read-all matches inside words, skipping /blog/bread-allergy and similar | found 2026-11-28 @110bbcf | fixed 2026-11-28

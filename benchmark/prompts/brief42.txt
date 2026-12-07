@@ -1,0 +1,48 @@
+MODE: STEP
+GOAL: FEATURE: Can edit category/host relationships for embedding (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr42 (git repo, checked out at SNAPSHOT)
+BASE: 913c3d6f636d02b3dd6c2c022ca1af2bec95d752
+SNAPSHOT: d1c69189f3c90ecf56013a8da904da9bff9a8e19
+SIZE: MEDIUM (576 lines, 36 files)
+DIFF: git -C <bench>/repos/pr42 diff 913c3d6f636d02b3dd6c2c022ca1af2bec95d752 d1c69189f3c90ecf56013a8da904da9bff9a8e19 -- <file>
+FILES:
+A	app/assets/javascripts/admin/adapters/embedding.js.es6
+A	app/assets/javascripts/admin/components/embeddable-host.js.es6
+A	app/assets/javascripts/admin/controllers/admin-embedding.js.es6
+A	app/assets/javascripts/admin/routes/admin-embedding.js.es6
+M	app/assets/javascripts/admin/routes/admin-route-map.js.es6
+A	app/assets/javascripts/admin/templates/components/embeddable-host.hbs
+M	app/assets/javascripts/admin/templates/customize.hbs
+A	app/assets/javascripts/admin/templates/embedding.hbs
+M	app/assets/javascripts/discourse/adapters/rest.js.es6
+M	app/assets/javascripts/discourse/models/store.js.es6
+A	app/controllers/admin/embeddable_hosts_controller.rb
+A	app/controllers/admin/embedding_controller.rb
+M	app/controllers/embed_controller.rb
+A	app/models/embeddable_host.rb
+M	app/models/site_setting.rb
+M	app/models/topic.rb
+M	app/models/topic_embed.rb
+A	app/serializers/embeddable_host_serializer.rb
+A	app/serializers/embedding_serializer.rb
+M	config/locales/client.en.yml
+M	config/locales/server.en.yml
+M	config/routes.rb
+M	config/site_settings.yml
+A	db/migrate/20150818190757_create_embeddable_hosts.rb
+M	lib/topic_retriever.rb
+A	spec/controllers/admin/embeddable_hosts_controller_spec.rb
+A	spec/controllers/admin/embedding_controller_spec.rb
+M	spec/controllers/embed_controller_spec.rb
+M	spec/fabricators/category_fabricator.rb
+A	spec/fabricators/embeddable_host_fabricator.rb
+A	spec/models/embeddable_host_spec.rb
+M	spec/models/site_setting_spec.rb
+M	spec/models/topic_embed_spec.rb
+M	spec/models/topic_spec.rb
+M	test/javascripts/helpers/create-pretender.js.es6
+M	test/javascripts/models/store-test.js.es6
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

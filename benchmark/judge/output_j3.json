@@ -1,0 +1,434 @@
+[
+ {
+  "pr": 30,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g30_3",
+      "finding": "W2",
+      "why": "santizeAnchors typo"
+     },
+     {
+      "golden": "g30_4",
+      "finding": "W1",
+      "why": "HTML_TAGS not static final"
+     }
+    ],
+    "matched_findings": [
+     "W2",
+     "W1"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g30_0",
+      "finding": "X3",
+      "why": "Italian text in lt file"
+     },
+     {
+      "golden": "g30_1",
+      "finding": "X5",
+      "why": "Traditional Chinese in zh_CN"
+     },
+     {
+      "golden": "g30_2",
+      "finding": "X8",
+      "why": "lockstep English anchor matching flawed"
+     }
+    ],
+    "matched_findings": [
+     "X3",
+     "X5",
+     "X8",
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g30_0",
+      "finding": "Y2",
+      "why": "Italian text in lt file"
+     },
+     {
+      "golden": "g30_1",
+      "finding": "Y3",
+      "why": "Traditional Chinese in zh_CN"
+     },
+     {
+      "golden": "g30_2",
+      "finding": "Y8",
+      "why": "lockstep English anchor matching flawed"
+     },
+     {
+      "golden": "g30_3",
+      "finding": "Y5",
+      "why": "santizeAnchors typo"
+     }
+    ],
+    "matched_findings": [
+     "Y2",
+     "Y3",
+     "Y8",
+     "Y5"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g30_0",
+      "finding": "Z1",
+      "why": "Italian text in lt file"
+     },
+     {
+      "golden": "g30_1",
+      "finding": "Z2",
+      "why": "Traditional Chinese in zh_CN"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z2"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 31,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g31_0",
+      "finding": "W7",
+      "why": "listener gated on V1, V2 orphans"
+     },
+     {
+      "golden": "g31_2",
+      "finding": "W4",
+      "why": "findByType returns only type resource name"
+     },
+     {
+      "golden": "g31_4",
+      "finding": "W9",
+      "why": "unused getEvaluationContext"
+     }
+    ],
+    "matched_findings": [
+     "W7",
+     "W4",
+     "W9"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g31_0",
+      "finding": "X8",
+      "why": "listener gated on V1, V2 orphans"
+     },
+     {
+      "golden": "g31_2",
+      "finding": "X6",
+      "why": "findByType returns only type resource name"
+     },
+     {
+      "golden": "g31_3",
+      "finding": "X1",
+      "why": "null type resource NPE in findByResource"
+     },
+     {
+      "golden": "g31_4",
+      "finding": "X10",
+      "why": "unused getEvaluationContext"
+     }
+    ],
+    "matched_findings": [
+     "X8",
+     "X6",
+     "X1",
+     "X10"
+    ]
+   },
+   "Y": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g31_0",
+      "finding": "Z5",
+      "why": "listener gated on V1, V2 orphans"
+     },
+     {
+      "golden": "g31_2",
+      "finding": "Z12",
+      "why": "findByType returns 'Clients' not client ids"
+     },
+     {
+      "golden": "g31_3",
+      "finding": "Z1",
+      "why": "null type resource NPE in findByResource"
+     },
+     {
+      "golden": "g31_4",
+      "finding": "Z6",
+      "why": "unused getEvaluationContext"
+     }
+    ],
+    "matched_findings": [
+     "Z5",
+     "Z12",
+     "Z1",
+     "Z6"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 32,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g32_0",
+      "finding": "W2",
+      "why": "getSubGroupsCount returns null"
+     },
+     {
+      "golden": "g32_1",
+      "finding": "W6",
+      "why": "assert without joining reader thread"
+     }
+    ],
+    "matched_findings": [
+     "W2",
+     "W6"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g32_0",
+      "finding": "X3",
+      "why": "null violates never-null contract"
+     },
+     {
+      "golden": "g32_1",
+      "finding": "X4",
+      "why": "thread not joined before assert"
+     }
+    ],
+    "matched_findings": [
+     "X3",
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g32_0",
+      "finding": "Y1",
+      "why": "null violates never-null contract"
+     }
+    ],
+    "matched_findings": [
+     "Y1"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g32_0",
+      "finding": "Z1",
+      "why": "null violates never-null contract"
+     },
+     {
+      "golden": "g32_1",
+      "finding": "Z5",
+      "why": "thread not joined before assert"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z5"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 33,
+  "lists": {
+   "W": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g33_2",
+      "finding": "X2",
+      "why": "zip assumes get_multi order"
+     },
+     {
+      "golden": "g33_3",
+      "finding": "X10",
+      "why": "empty table data hardcoded"
+     },
+     {
+      "golden": "g33_4",
+      "finding": "X7",
+      "why": "truthiness check misses 0"
+     },
+     {
+      "golden": "g33_5",
+      "finding": "X14",
+      "why": "analytics before feature check"
+     }
+    ],
+    "matched_findings": [
+     "X2",
+     "X10",
+     "X7",
+     "X14"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g33_2",
+      "finding": "Y13",
+      "why": "zip assumes get_multi order"
+     },
+     {
+      "golden": "g33_3",
+      "finding": "Y16",
+      "why": "empty table data hardcoded"
+     },
+     {
+      "golden": "g33_4",
+      "finding": "Y14",
+      "why": "truthiness check misses age 0"
+     },
+     {
+      "golden": "g33_5",
+      "finding": "Y15",
+      "why": "analytics before feature check"
+     }
+    ],
+    "matched_findings": [
+     "Y13",
+     "Y16",
+     "Y14",
+     "Y15"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g33_2",
+      "finding": "Z1",
+      "why": "zip assumes get_multi order"
+     },
+     {
+      "golden": "g33_3",
+      "finding": "Z11",
+      "why": "empty table data hardcoded"
+     },
+     {
+      "golden": "g33_4",
+      "finding": "Z7",
+      "why": "truthiness check misses age 0"
+     },
+     {
+      "golden": "g33_5",
+      "finding": "Z9",
+      "why": "analytics before feature check"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z11",
+     "Z7",
+     "Z9"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 34,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g34_0",
+      "finding": "W6",
+      "why": "BuildIndex lock removed, duplicate builds"
+     },
+     {
+      "golden": "g34_1",
+      "finding": "W8",
+      "why": "TotalDocs in init log races watcher"
+     }
+    ],
+    "matched_findings": [
+     "W6",
+     "W8",
+     "W7"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g34_0",
+      "finding": "X4",
+      "why": "BuildIndex lock removed, duplicate builds"
+     },
+     {
+      "golden": "g34_1",
+      "finding": "X3",
+      "why": "TotalDocs unlocked during init"
+     }
+    ],
+    "matched_findings": [
+     "X4",
+     "X3"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g34_0",
+      "finding": "Y1",
+      "why": "BuildIndex lock removed, duplicate builds"
+     },
+     {
+      "golden": "g34_1",
+      "finding": "Y8",
+      "why": "TotalDocs in init races watcher"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y8",
+     "Y2"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g34_1",
+      "finding": "Z3",
+      "why": "TotalDocs iterates cache unlocked"
+     }
+    ],
+    "matched_findings": [
+     "Z3"
+    ]
+   }
+  }
+ }
+]

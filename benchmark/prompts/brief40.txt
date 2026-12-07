@@ -1,0 +1,15 @@
+MODE: STEP
+GOAL: Database Performance Optimizations (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr40 (git repo, checked out at SNAPSHOT)
+BASE: a886bd3c79a417a70b51509384d1f1ec3e87e96b
+SNAPSHOT: 04cfa3bfd469c035ff8b35f9a66867c4e8d5dcf4
+SIZE: MEDIUM (261 lines, 3 files)
+DIFF: git -C <bench>/repos/pr40 diff a886bd3c79a417a70b51509384d1f1ec3e87e96b 04cfa3bfd469c035ff8b35f9a66867c4e8d5dcf4 -- <file>
+FILES:
+M	pkg/services/annotations/annotationsimpl/cleanup_test.go
+M	pkg/services/annotations/annotationsimpl/xorm_store.go
+M	pkg/services/cleanup/cleanup.go
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

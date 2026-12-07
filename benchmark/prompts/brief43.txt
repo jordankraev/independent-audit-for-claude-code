@@ -1,0 +1,44 @@
+MODE: STEP
+GOAL: scale-color $lightness must use $secondary for dark themes (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr43 (git repo, checked out at SNAPSHOT)
+BASE: 7554b5e3c458dc79b591d5e874e79ab10cf30c2f
+SNAPSHOT: d38c4d5f7443223c81529c22470293771baf9f38
+SIZE: MEDIUM (230 lines, 32 files)
+DIFF: git -C <bench>/repos/pr43 diff 7554b5e3c458dc79b591d5e874e79ab10cf30c2f d38c4d5f7443223c81529c22470293771baf9f38 -- <file>
+FILES:
+M	app/assets/stylesheets/common/admin/admin_base.scss
+M	app/assets/stylesheets/common/base/_topic-list.scss
+M	app/assets/stylesheets/common/base/discourse.scss
+M	app/assets/stylesheets/common/base/header.scss
+M	app/assets/stylesheets/common/base/login.scss
+M	app/assets/stylesheets/common/base/notification-options.scss
+M	app/assets/stylesheets/common/base/search.scss
+M	app/assets/stylesheets/common/base/share_link.scss
+M	app/assets/stylesheets/common/base/topic-post.scss
+M	app/assets/stylesheets/common/base/user-badges.scss
+M	app/assets/stylesheets/common/base/user.scss
+M	app/assets/stylesheets/common/components/badges.css.scss
+M	app/assets/stylesheets/common/components/buttons.css.scss
+M	app/assets/stylesheets/desktop/compose.scss
+M	app/assets/stylesheets/desktop/header.scss
+M	app/assets/stylesheets/desktop/login.scss
+M	app/assets/stylesheets/desktop/modal.scss
+M	app/assets/stylesheets/desktop/queued-posts.scss
+M	app/assets/stylesheets/desktop/topic-list.scss
+M	app/assets/stylesheets/desktop/topic-post.scss
+M	app/assets/stylesheets/desktop/topic.scss
+M	app/assets/stylesheets/desktop/upload.scss
+M	app/assets/stylesheets/desktop/user.scss
+M	app/assets/stylesheets/embed.css.scss
+M	app/assets/stylesheets/mobile/compose.scss
+M	app/assets/stylesheets/mobile/login.scss
+M	app/assets/stylesheets/mobile/modal.scss
+M	app/assets/stylesheets/mobile/topic-list.scss
+M	app/assets/stylesheets/mobile/topic-post.scss
+M	app/assets/stylesheets/mobile/topic.scss
+M	app/assets/stylesheets/mobile/upload.scss
+M	app/assets/stylesheets/mobile/user.scss
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

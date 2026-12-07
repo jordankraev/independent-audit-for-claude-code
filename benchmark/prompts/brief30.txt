@@ -1,0 +1,61 @@
+MODE: STEP
+GOAL: Add HTML sanitizer for translated message resources (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr30 (git repo, checked out at SNAPSHOT)
+BASE: f3c8e8f3487112f2c99aa78400430cce2d30be39
+SNAPSHOT: 02f48f776f43734d1ac8914d3ad6a7115acdcb33
+SIZE: MEDIUM (448 lines, 49 files)
+DIFF: git -C <bench>/repos/pr30 diff f3c8e8f3487112f2c99aa78400430cce2d30be39 02f48f776f43734d1ac8914d3ad6a7115acdcb33 -- <file>
+FILES:
+M	js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties
+M	js/apps/admin-ui/maven-resources-community/theme/keycloak.v2/admin/messages/messages_zh_CN.properties
+M	js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties
+M	misc/theme-verifier/pom.xml
+M	misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java
+M	misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java
+A	misc/theme-verifier/src/test/resources/changedAnchor_de.properties
+A	misc/theme-verifier/src/test/resources/changedAnchor_en.properties
+A	misc/theme-verifier/src/test/resources/duplicateKeys_en.properties
+D	misc/theme-verifier/src/test/resources/duplicate_keys.properties
+A	misc/theme-verifier/src/test/resources/illegalHtmlTag_en.properties
+A	misc/theme-verifier/src/test/resources/noHtml_de.properties
+A	misc/theme-verifier/src/test/resources/noHtml_en.properties
+M	themes/src/main/resources-community/theme/base/account/messages/messages_fi.properties
+M	themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties
+M	themes/src/main/resources-community/theme/base/account/messages/messages_sk.properties
+M	themes/src/main/resources-community/theme/base/account/messages/messages_sv.properties
+M	themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_da.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_fa.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_hu.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_lt.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_nl.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_no.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_tr.properties
+M	themes/src/main/resources-community/theme/base/email/messages/messages_uk.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_ar.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_ca.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_cs.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_de.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_el.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_es.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_fa.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_fi.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_fr.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_hr.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_ka.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_ko.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_no.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_sk.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_sv.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_th.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_tr.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_uk.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_zh_CN.properties
+M	themes/src/main/resources-community/theme/base/login/messages/messages_zh_TW.properties
+M	themes/src/main/resources/theme/base/admin/messages/messages_en.properties
+M	themes/src/main/resources/theme/base/login/messages/messages_en.properties
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

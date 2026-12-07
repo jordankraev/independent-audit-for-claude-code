@@ -1,0 +1,15 @@
+MODE: STEP
+GOAL: GitHub OAuth Security Enhancement (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <home>/bench/repos/pr28 (git repo, checked out at SNAPSHOT)
+BASE: f3b740199ef0b8057c2c68a377fd3b4d42346deb
+SNAPSHOT: bb75657fc8f13923c1d7983f422290908a1e7310
+SIZE: MEDIUM (297 lines, 3 files)
+DIFF: git -C <home>/bench/repos/pr28 diff f3b740199ef0b8057c2c68a377fd3b4d42346deb bb75657fc8f13923c1d7983f422290908a1e7310 -- <file>
+FILES:
+M	src/sentry/integrations/github/integration.py
+M	src/sentry/web/frontend/pipeline_advancer.py
+M	tests/sentry/integrations/github/test_integration.py
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

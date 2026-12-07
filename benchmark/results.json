@@ -1,0 +1,276 @@
+{
+ "arms": {
+  "A": "/audit v1.6",
+  "B": "Plain Claude review (fresh session)",
+  "C": "Claude self-review",
+  "D": "Claude Code (published reviews)"
+ },
+ "all": {
+  "A": {
+   "caught": 85,
+   "golden": 108,
+   "findings": 300,
+   "hit": 84
+  },
+  "B": {
+   "caught": 83,
+   "golden": 108,
+   "findings": 322,
+   "hit": 93
+  },
+  "C": {
+   "caught": 78,
+   "golden": 108,
+   "findings": 261,
+   "hit": 84
+  },
+  "D": {
+   "caught": 42,
+   "golden": 108,
+   "findings": 106,
+   "hit": 43
+  }
+ },
+ "medium_plus": {
+  "A": {
+   "caught": 61,
+   "golden": 78,
+   "findings": 0,
+   "hit": 0
+  },
+  "B": {
+   "caught": 63,
+   "golden": 78,
+   "findings": 0,
+   "hit": 0
+  },
+  "C": {
+   "caught": 58,
+   "golden": 78,
+   "findings": 0,
+   "hit": 0
+  },
+  "D": {
+   "caught": 28,
+   "golden": 78,
+   "findings": 0,
+   "hit": 0
+  }
+ },
+ "low": {
+  "A": {
+   "caught": 24,
+   "golden": 30,
+   "findings": 0,
+   "hit": 0
+  },
+  "B": {
+   "caught": 20,
+   "golden": 30,
+   "findings": 0,
+   "hit": 0
+  },
+  "C": {
+   "caught": 20,
+   "golden": 30,
+   "findings": 0,
+   "hit": 0
+  },
+  "D": {
+   "caught": 14,
+   "golden": 30,
+   "findings": 0,
+   "hit": 0
+  }
+ },
+ "by_project": {
+  "cal.com": {
+   "A": {
+    "caught": 25,
+    "golden": 29,
+    "findings": 80,
+    "hit": 23
+   },
+   "B": {
+    "caught": 26,
+    "golden": 29,
+    "findings": 83,
+    "hit": 26
+   },
+   "C": {
+    "caught": 20,
+    "golden": 29,
+    "findings": 58,
+    "hit": 19
+   },
+   "D": {
+    "caught": 9,
+    "golden": 29,
+    "findings": 21,
+    "hit": 9
+   }
+  },
+  "discourse": {
+   "A": {
+    "caught": 20,
+    "golden": 27,
+    "findings": 69,
+    "hit": 18
+   },
+   "B": {
+    "caught": 22,
+    "golden": 27,
+    "findings": 69,
+    "hit": 21
+   },
+   "C": {
+    "caught": 22,
+    "golden": 27,
+    "findings": 61,
+    "hit": 20
+   },
+   "D": {
+    "caught": 14,
+    "golden": 27,
+    "findings": 26,
+    "hit": 12
+   }
+  },
+  "grafana": {
+   "A": {
+    "caught": 10,
+    "golden": 12,
+    "findings": 44,
+    "hit": 13
+   },
+   "B": {
+    "caught": 11,
+    "golden": 12,
+    "findings": 58,
+    "hit": 20
+   },
+   "C": {
+    "caught": 11,
+    "golden": 12,
+    "findings": 53,
+    "hit": 19
+   },
+   "D": {
+    "caught": 6,
+    "golden": 12,
+    "findings": 23,
+    "hit": 8
+   }
+  },
+  "keycloak": {
+   "A": {
+    "caught": 13,
+    "golden": 18,
+    "findings": 48,
+    "hit": 14
+   },
+   "B": {
+    "caught": 12,
+    "golden": 18,
+    "findings": 53,
+    "hit": 14
+   },
+   "C": {
+    "caught": 11,
+    "golden": 18,
+    "findings": 39,
+    "hit": 12
+   },
+   "D": {
+    "caught": 6,
+    "golden": 18,
+    "findings": 19,
+    "hit": 6
+   }
+  },
+  "sentry": {
+   "A": {
+    "caught": 17,
+    "golden": 22,
+    "findings": 59,
+    "hit": 16
+   },
+   "B": {
+    "caught": 12,
+    "golden": 22,
+    "findings": 59,
+    "hit": 12
+   },
+   "C": {
+    "caught": 14,
+    "golden": 22,
+    "findings": 50,
+    "hit": 14
+   },
+   "D": {
+    "caught": 7,
+    "golden": 22,
+    "findings": 17,
+    "hit": 8
+   }
+  }
+ },
+ "audit_vs_per_pr": {
+  "B": {
+   "fewer": 6,
+   "same": 17,
+   "more": 7
+  },
+  "C": {
+   "more": 10,
+   "fewer": 4,
+   "same": 16
+  },
+  "D": {
+   "same": 10,
+   "more": 19,
+   "fewer": 1
+  }
+ },
+ "double_check": {
+  "checked": 149,
+  "confirmed_matters": 88,
+  "confirmed_minor": 53,
+  "refuted": 3,
+  "unsure": 5
+ },
+ "cost": {
+  "audit_tokens_avg": 259445,
+  "audit_seconds_avg": 226,
+  "plain_tokens_avg": 151593,
+  "plain_seconds_avg": 90,
+  "self_tokens_avg": 157029,
+  "self_seconds_avg": 108,
+  "note": "Tokens as reported per agent run, including each agent's fixed setup; audit includes its double-check where the skill runs one (19 of 30 PRs)."
+ },
+ "totals": {
+  "prs": 30,
+  "golden": 108,
+  "golden_medium_plus": 78,
+  "tokens_all_runs": 17973165
+ },
+ "never_used_15": {
+  "A": {
+   "caught": 49,
+   "golden": 59
+  },
+  "B": {
+   "caught": 44,
+   "golden": 59
+  },
+  "C": {
+   "caught": 45,
+   "golden": 59
+  },
+  "D": {
+   "caught": 22,
+   "golden": 59
+  },
+  "note": "PRs 30-49 without the five v1.5 pilot PRs (32, 35, 38, 45, 47): never used in any design decision."
+ }
+}

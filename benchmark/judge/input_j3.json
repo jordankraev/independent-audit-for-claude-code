@@ -1,0 +1,850 @@
+[
+ {
+  "pr": 30,
+  "title": "Add HTML sanitizer for translated message resources",
+  "golden": [
+   {
+    "id": "g30_0",
+    "comment": "The translation is in Italian instead of Lithuanian. This should be translated to Lithuanian to match the file's locale (messages_lt.properties)."
+   },
+   {
+    "id": "g30_1",
+    "comment": "The totpStep1 value uses Traditional Chinese terms in the Simplified Chinese file (zh_CN), which is likely incorrect for this locale. Please verify the locale\u2011appropriate translation."
+   },
+   {
+    "id": "g30_2",
+    "comment": "The anchor sanitization logic has a potential issue where it consumes English matcher groups without proper validation. If the translated text has more anchor tags than the English text, this could lead to incorrect validation results."
+   },
+   {
+    "id": "g30_3",
+    "comment": "The method name 'santizeAnchors' should be 'sanitizeAnchors' (missing 'i')."
+   },
+   {
+    "id": "g30_4",
+    "comment": "Field HTML_TAGS should be declared as 'private static final' following Java naming conventions for constants"
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "Instance fields POLICY_SOME_HTML, POLICY_NO_HTML, HTML_TAGS use constant naming convention but aren't declared as static final"
+    },
+    {
+     "id": "W2",
+     "text": "Typo in method name 'santizeAnchors' (should be 'sanitizeAnchors')"
+    },
+    {
+     "id": "W3",
+     "text": "The santizeAnchors method modifies value via replaceFirst while iterating matches, which could have subtle edge cases with repeated identical anchors"
+    },
+    {
+     "id": "W4",
+     "text": "Two new dependencies added with hardcoded versions instead of being managed via a BOM"
+    },
+    {
+     "id": "W5",
+     "text": "The normalizeValue method has special cases for specific keys (templateHelp, optimizeLookupHelp, linkExpirationFormatter, error-invalid-multivalued-size, and email RTL styles) that bypass parts of sanitization and should be verified for completeness and correctness"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138 - `error-invalid-multivalued-size` was changed from i18next placeholders (`{{0}}`, `{{1}}`, `{{2}}`) to Java MessageFormat syntax (`{0}` ... `{2,choice,0#values|1#value|1<values}`). The admin UI renders these strings with i18next, which only substitutes `{{...}}` and does not understand `choice`. The validation error now shows up literally as \"Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.\" It is also now out of line with every community translation of this key, which still use `{{0}}`."
+    },
+    {
+     "id": "X2",
+     "text": "js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188 - The same regression as item 1 in the account console, which also uses i18next interpolation. The parameters are no longer substituted, and the raw MessageFormat choice pattern is shown to end users."
+    },
+    {
+     "id": "X3",
+     "text": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101 - The Lithuanian `totpStep1` was replaced with an Italian sentence (\"Installa una delle seguenti applicazioni sul tuo cellulare:\"). Lithuanian users will now see Italian text."
+    },
+    {
+     "id": "X4",
+     "text": "themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71 - The Lithuanian `loginTotpStep1` was also replaced with the Italian string, so the Lithuanian OTP setup page on the login screen shows Italian."
+    },
+    {
+     "id": "X5",
+     "text": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112 - The Simplified Chinese `totpStep1` was replaced with Traditional Chinese text (\u624b\u6a5f / \u61c9\u7528\u7a0b\u5f0f, which looks copied from zh_TW). The rest of the zh_CN bundle uses Simplified characters (for example, the login bundle has \u79fb\u52a8\u8bbe\u5907 / \u5e94\u7528)."
+    },
+    {
+     "id": "X6",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:102-111 - The code that trims the common prefix and suffix lets `start` and `end` overlap when the text around the removed part repeats. Example: value `<br /><div><br />` sanitizes to `<br /><br />`, giving start=7, end=7 and sanitized length 12. `sanitized.substring(start, sanitized.length() - end)` (and in other cases `value.substring(...)`) then throws StringIndexOutOfBoundsException. The plugin crashes with an unhandled RuntimeException instead of reporting \"Illegal HTML\" for exactly the input it should flag. The end loop must be limited so that start + end <= min(lengths)."
+    },
+    {
+     "id": "X7",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157 - The \"Didn't find anchor tag ...\" message contains neither the key nor the file name, and the Mojo merges messages from every bundle into one list. A failing build therefore gives no clue which file or key holds the bad anchor. (The `key` parameter is passed to `santizeAnchors` but never used.)"
+    },
+    {
+     "id": "X8",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:153-155 - The anchor check pairs the translation's anchors with the English anchors strictly by position. A translation that legitimately puts two links in a different order (common when word order changes), or that leaves out an earlier link, is rejected as \"Didn't find anchor tag\" even though every anchor is identical to the English ones. The check only needs each anchor to be one of the English anchors, not to appear in the same order."
+    },
+    {
+     "id": "X9",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:67-79 - Read failures, including a missing English counterpart file derived by string rewriting of the path, throw a bare RuntimeException instead of MojoExecutionException. `verify()` only converts IOException, so a missing or misnamed `_en` file aborts the Maven build with a raw stack trace rather than a proper plugin error. The English path is also built by `replaceAll(\"resources-community\", \"resources\")` on the whole absolute path, so any parent directory whose name contains that text is rewritten as well."
+    },
+    {
+     "id": "X10",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:132 - The RTL style exemption is chosen with `file.getAbsolutePath().contains(\"email\")`. That is true for any file whose checkout path or directory contains \"email\" anywhere, not only email theme bundles, so ` style=\"direction: rtl;\"` is silently allowed in those other bundles too. It should check the theme type directory, not a substring of the whole path."
+    },
+    {
+     "id": "X11",
+     "text": "misc/theme-verifier/src/test/resources/illegalHtmlTag_en.properties:17 - The test fixture is malformed (`Some <div>tag</div` has no closing `>`). The test only passes because the sanitizer drops the broken markup anyway, so it does not test a clean disallowed-tag case. A well-formed `<div>tag</div>` would be the intended fixture."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[broken-flow] js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138 (also js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188) \u2014 error-invalid-multivalued-size was changed from i18next placeholders `{{0}}/{{1}}/{{2}}` to Java MessageFormat `{0} ... {2,choice,0#values|1#value|1<values}`. Both apps render these strings with i18next (js/apps/admin-ui/src/i18n/i18n.ts:13, js/apps/account-ui/src/i18n.ts with default `{{ }}` interpolation; ThemeResource serves the raw values; js/libs/ui-shared/src/user-profile/utils.ts:79 passes params as {0,1,2}), and i18next does not understand `{n}` or `choice`. Scenario: an admin or user saves a multivalued attribute with too many or too few values in English \u2192 the field error reads literally \"Attribute {0} must have at least {1} and at most {2} {2,choice,0#values|1#value|1<values}.\" Every other locale in these apps still uses `{{n}}` and works. Fix: keep `{{0}}`/`{{1}}`/`{{2}}` in the two JS-app English files (the choice form only belongs in the server-side themes/ bundles)."
+    },
+    {
+     "id": "Y2",
+     "text": "[i18n] themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101 and themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71 \u2014 the Lithuanian totpStep1/loginTotpStep1 were replaced with Italian text (\"Installa una delle seguenti applicazioni sul tuo cellulare:\"). Scenario: a Lithuanian user setting up OTP sees an Italian sentence on the login and account pages. Fix: use a Lithuanian translation of \"Install one of the following applications on your mobile:\"."
+    },
+    {
+     "id": "Y3",
+     "text": "[i18n] themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112 \u2014 the Simplified Chinese totpStep1 was replaced with Traditional Chinese (\u624b\u6a5f, \u61c9\u7528\u7a0b\u5f0f). Scenario: zh_CN users see a Traditional-script sentence among Simplified text on the account OTP page. Fix: use Simplified characters (e.g. \u5728\u60a8\u7684\u624b\u673a\u4e0a\u5b89\u88c5\u4ee5\u4e0b\u5e94\u7528\u7a0b\u5e8f\u4e4b\u4e00\uff1a)."
+    },
+    {
+     "id": "Y4",
+     "text": "[error-handling] misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:103-111 \u2014 the `end` loop is not capped at `length - start`, so start + end can be larger than the shorter string and `substring(start, length - end)` throws StringIndexOutOfBoundsException. Scenario: a translation whose English has HTML contains `<b>x>` (an unclosed tag, text ending in '>') \u2192 sanitized and unescaped it becomes `<b>x></b>`, start=5 and end=1, so `value.substring(5, 4)` throws. The mojo aborts with a stack trace, and the validation messages for every file go unreported. It bites whenever the differing region sits next to repeated characters. Fix: limit the end loop with `end < Math.min(value.length(), sanitized.length()) - start`."
+    },
+    {
+     "id": "Y5",
+     "text": "VerifyMessageProperties.java:150 (call at :88) \u2014 method name typo `santizeAnchors` (should be `sanitizeAnchors`)."
+    },
+    {
+     "id": "Y6",
+     "text": "VerifyMessageProperties.java:94 \u2014 comment typo \"numberic\"."
+    },
+    {
+     "id": "Y7",
+     "text": "[error-handling] VerifyMessageProperties.java:157 \u2014 the \"Didn't find anchor tag\" message names neither the file nor the key (the `key` parameter of santizeAnchors is never used). Scenario: in a build that checks about 160 message files, the failure says only \"Didn't find anchor tag <a href=...> in original string\", so the bad translation has to be found by hand. Fix: include `key` and `file` as the \"Illegal HTML\" message does."
+    },
+    {
+     "id": "Y8",
+     "text": "[other] VerifyMessageProperties.java:151-159 \u2014 anchors are matched by position: the n-th anchor tag in the translation must equal the n-th in English. Scenario: an English string with two links whose translation has to put them in the opposite order (common in other word orders) is reported as \"Didn't find anchor tag\" and fails the build, though both links are unchanged. Fix: check each translated anchor against the set (multiset) of English anchors instead of the sequence."
+    },
+    {
+     "id": "Y9",
+     "text": "[config] VerifyMessageProperties.java:74-75 \u2014 the English file path comes from `replaceAll(\"_[a-zA-Z-_]*\\\\.properties\", \"_en.properties\")`, and the character class has no digits. Scenario: a locale with digits (e.g. messages_es_419.properties) doesn't match, englishFile becomes the translation file itself, and the translation is checked against its own values. The \"no HTML unless English has HTML\" rule and the anchor check then pass for anything. Not hit by today's locale list. Fix: derive the English name from the file name (everything after the first `_` in `messages_*.properties`), digits included."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "themes/src/main/resources-community/theme/base/account/messages/messages_lt.properties:101 (and themes/src/main/resources-community/theme/base/login/messages/messages_lt.properties:71): the Lithuanian `totpStep1` / `loginTotpStep1` were replaced with Italian text (\"Installa una delle seguenti applicazioni sul tuo cellulare:\"). Lithuanian users now see an Italian sentence on the OTP setup page in the account console and on the login page."
+    },
+    {
+     "id": "Z2",
+     "text": "themes/src/main/resources-community/theme/base/account/messages/messages_zh_CN.properties:112: the Simplified Chinese `totpStep1` was replaced with Traditional Chinese text (\"\u5728\u60a8\u7684\u624b\u6a5f\u4e0a\u5b89\u88dd\u4ee5\u4e0b\u61c9\u7528\u7a0b\u5f0f\u4e4b\u4e00\uff1a\"), which is zh_TW wording. It also doesn't match the Simplified wording in the zh_CN login bundle (\"\u5728\u60a8\u7684\u79fb\u52a8\u8bbe\u5907\u4e2d\u5b89\u88c5\u4ee5\u4e0b\u4efb\u610f\u4e00\u4e2a\u5e94\u7528\uff1a\"), so zh_CN users get mixed scripts."
+    },
+    {
+     "id": "Z3",
+     "text": "js/apps/admin-ui/maven-resources/theme/keycloak.v2/admin/messages/messages_en.properties:3138 and js/apps/account-ui/maven-resources/theme/keycloak.v3/account/messages/messages_en.properties:188: `error-invalid-multivalued-size` was changed from i18next syntax (`{{0}}`, `{{1}}`, `{{2}}`) to Java MessageFormat syntax (`{0} ... {2,choice,0#values|1#value|1<values}`). These bundles are served as raw strings by ThemeResource and rendered with i18next (default `{{ }}` interpolation, e.g. setUserProfileServerError in js/libs/ui-shared/src/user-profile/utils.ts), and every other error key in those files still uses `{{n}}`. The admin console and account console will therefore show the literal \"{0}\", \"{1}\", \"{2}\" and the raw choice pattern instead of the attribute name and limits. The change wasn't needed either, because the verifier already strips the `<!-- -->` the sanitizer adds after `{{`."
+    },
+    {
+     "id": "Z4",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:157: the \"Didn't find anchor tag ... in original string\" message doesn't include the file or the key (the `key` parameter of santizeAnchors is never used). Every other message names them. When the theme build fails on a changed or extra anchor, the developer can't tell which of the 100+ bundle files or which key caused it."
+    },
+    {
+     "id": "Z5",
+     "text": "misc/theme-verifier/src/main/java/org/keycloak/themeverifier/VerifyMessageProperties.java:74-75: the English bundle is found with `replaceAll(\"_[a-zA-Z-_]*\\\\.properties\", \"_en.properties\")`. A locale suffix containing digits (e.g. `messages_es_419.properties`) doesn't match, so the file is compared against itself. Its HTML and anchors are then accepted as the \"source\", which silently skips the check. If the English file can't be found, the code throws a plain RuntimeException (lines 70/79) instead of a MojoExecutionException, so the Maven plugin crashes with a stack trace rather than a clean build error."
+    },
+    {
+     "id": "Z6",
+     "text": "misc/theme-verifier/src/test/java/org/keycloak/themeverifier/VerifyMessagePropertiesTest.java:36-52: the new tests only check that an error is reported. No test checks that a valid translation passes with no messages, e.g. allowed `<b>`/`<p>`/`<br />` when the English has HTML, identical anchors, `{{0}}` placeholders, numeric `<0>` tags, or the normalized `templateHelp`, `optimizeLookupHelp` and choice keys. False positives, which would fail the themes/js builds, aren't covered by the tests. (The fixture illegalHtmlTag_en.properties:17 also has a malformed `</div` with no closing `>`.)"
+    }
+   ]
+  }
+ },
+ {
+  "pr": 31,
+  "title": "Add Client resource type and scopes to authorization schema",
+  "golden": [
+   {
+    "id": "g31_0",
+    "comment": "Inconsistent feature flag bug causing orphaned permissions. The AdminPermissions event listener, responsible for cleaning up permissions upon role, client, or group removal, is incorrectly guarded by the ADMIN_FINE_GRAINED_AUTHZ (V1) feature flag. This is inconsistent with other methods in the class that use ADMIN_FINE_GRAINED_AUTHZ_V2. Consequently, if ADMIN_FINE_GRAINED_AUTHZ_V2 is enabled but V1 is not, the permission cleanup logic will not execute, leading to orphaned permission data. Cleanup should occur regardless of which fine-grained authorization version is enabled."
+   },
+   {
+    "id": "g31_1",
+    "comment": "In hasPermission(ClientModel client, String scope), the resource lookup uses findByName(server, client.getId(), server.getId()), but AdminPermissionsSchema.getOrCreateResource creates per-client resources with the owner set to resourceServer.getClientId(), so this lookup will never find those resources and will always fall back to the 'all-clients' resource, effectively ignoring client-specific permissions."
+   },
+   {
+    "id": "g31_2",
+    "comment": "In getClientsWithPermission(String scope), iterating resourceStore.findByType(server, AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE) and returning resource.getName() will only ever consider the type-level 'Clients' resource (per-client resources have no type) and return its name, while AvailableRoleMappingResource#getRoleIdsWithPermissions expects actual client IDs to pass to realm.getClientById, which can lead to incorrect behavior or a null client and subsequent failures."
+   },
+   {
+    "id": "g31_3",
+    "comment": "In ClientPermissionsV2.hasPermission, the method getResourceTypeResource could return null, leading to a NullPointerException in findByResource. Defensive null checks are needed to prevent this issue."
+   },
+   {
+    "id": "g31_4",
+    "comment": "Remove unused getEvaluationContext private method in ClientPermissionsV2 - it is defined but never called"
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:226 (also :251 and :277) - `hasPermission(...)` and `hasGrantedPermission(...)` accept a granted scope from any returned `Permission` without checking `permission.getResourceId().equals(resource.getId())`. UserPermissionsV2 has that check; commit c2acddc7ca added it to fix \"permission for a single user grants it for all users\" (#36838). When the evaluator runs on the \"Clients\" type resource, it also picks up per-client permissions that have resourceType \"Clients\". So a permission on one client can leak to the type-level checks. Example: MANAGE on client A makes `canManage()` true, which lets that admin create clients, manage every client scope, create initial-access tokens and import client descriptions. It can also make `canManage`, `canView` or `canMapRoles(B)` true for other clients once any all-clients permission exists."
+    },
+    {
+     "id": "W2",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:237 - The type-level `hasPermission(String scope)` (used by `canManage()`, `canView()`, `canManageClientScopes()` and `canView(ClientScopeModel)`) doesn't first check that a policy is attached to the \"Clients\" resource. `hasPermission(ClientModel, ...)` and UserPermissionsV2 both do. Without that check, per-client permissions found through the resource type are evaluated against the all-clients resource, which makes problem 1 worse: a single-client grant turns into a realm-wide grant."
+    },
+    {
+     "id": "W3",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:91 (used at RolePermissions.java:308/:398) - An \"all clients\" MAP_ROLES or MAP_ROLES_COMPOSITE permission also covers the `realm-management` client and other admin clients. `RolePermissions.canMapRole`/`canMapComposite` return true straight away when `clients().canMapRoles(client)` is true, without calling `checkAdminRoles`. So an admin with an all-clients map-roles permission plus user map-roles (even on themselves, as the new test sets up) can assign `realm-admin`, `manage-users` and similar roles and take over the realm. In V1 this needed an explicit permission on `realm-management`; in V2 one generic permission is enough."
+    },
+    {
+     "id": "W4",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:138 - `getClientsWithPermission` uses `findByType(server, \"Clients\")`, but per-client resources made by `AdminPermissionsSchema.getOrCreateResource` never get a type. Only the all-clients resource named \"Clients\" has that type. So the method never returns real client ids: it returns an empty set, or `{\"Clients\"}` (the resource-type name presented as a client id) when an all-clients permission grants the scope."
+    },
+    {
+     "id": "W5",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:148 - `canExchangeTo` (and the 2-argument overload, which delegates to it) now throws `UnsupportedOperationException`. Before this change MgmtPermissionsV2 used the V1 ClientPermissions here, which returned false. `AbstractTokenExchangeProvider` (line 276) calls `AdminPermissions.management(...).clients().canExchangeTo(...)` for any exchange to another audience, and legacy TOKEN_EXCHANGE (v1) can be enabled together with ADMIN_FINE_GRAINED_AUTHZ_V2. Such requests now fail with an unhandled 500 instead of a proper 403."
+    },
+    {
+     "id": "W6",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:86 - `canView()` only checks the VIEW scope; it ignores an all-clients MANAGE permission, unlike V1, where manage-clients implies view, and unlike `canView(ClientScopeModel)` in the same class. An admin with \"manage all clients\" therefore gets `canManage()` but not `canView()`, `canList()` or `canViewClientScopes()`. They can create clients and initial-access tokens and manage client scopes, but `requireView()`/`requireViewClientScopes()` endpoints (list initial-access tokens, realm default client scopes, export clients) are forbidden. Client listing also falls back to slow per-client checks with in-memory paging."
+    },
+    {
+     "id": "W7",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77 - The removal listener is now gated on the V1 feature only, and nothing replaces it for V2. With ADMIN_FINE_GRAINED_AUTHZ_V2, deleting a client leaves its per-client resource (named by the client UUID) and the scope permissions that reference it orphaned in the admin-permissions resource server. Also, whenever the V1 feature is off, role, client and group deletions no longer clean up V1 permission resources and policies that already exist, which the listener did unconditionally before."
+    },
+    {
+     "id": "W8",
+     "text": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:325 (and :310) - `getResourceName` only maps Users resources. Client resources are created with the client UUID as name and no display name, so `PolicyResourceService` reports a null display name for every client resource in a permission, including the all-clients one, which isn't labelled \"All clients\". Admins can't tell which clients a permission covers."
+    },
+    {
+     "id": "W9",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:51/:262 - Dead code: the unused `logger`, the unused `getEvaluationContext(...)` method, and unused imports (`Scope`, `ClientModelIdentity`, `DefaultEvaluationContext`, `TOKEN_EXCHANGE`). This suggests the token-exchange evaluation for V2 was started but left unfinished, which is consistent with problem 5."
+    },
+    {
+     "id": "W10",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java:100 (and :105) - The Javadoc on the void methods `requireView()` and `requireViewClientScopes()` says \"Returns true if ...\", but these methods throw ForbiddenException. The new documentation is wrong. Also, AdminPermissionsSchema.java:53 replaces a blank line with trailing whitespace."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:217 - When a client has no resource of its own, the code falls back to `getResourceTypeResource(..., CLIENTS_RESOURCE_TYPE)` and passes the result straight to `policyStore.findByResource(server, resource)` without checking for null. That lookup returns null in two cases: (a) the realm's admin-permissions client was created before this change, because `AdminPermissionsSchema.init` (AdminPermissionsSchema.java:222) only runs when that client does not exist yet, so the \"Clients\" resource and the new configure / map-roles-client-scope / map-roles-composite scopes are never added; (b) admin permissions were enabled for the realm and later disabled. Both the JPA store and the cache store call `resource.getId()`, so this throws a NullPointerException. Any admin without the manage-clients role then gets a 500 on ordinary client calls (listing clients calls canView(c), then canConfigure, then canManage, then hasPermission). In case (a), Clients permissions also cannot be created at all (\"Scope ... does not exist\"). There is no migration or null guard."
+    },
+    {
+     "id": "X2",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:148 - `canExchangeTo(...)` now throws UnsupportedOperationException, and the 2-argument overload in ClientPermissions delegates to it. Legacy token exchange (feature TOKEN_EXCHANGE v1, which does not depend on FGAP v1) still calls `AdminPermissions.management(...).clients().canExchangeTo(client, targetClient, token)` at AbstractTokenExchangeProvider.java:276. With FGAP v2 enabled, an exchange to another client's audience now fails with a 500 instead of the 403 \"Client not allowed to exchange\". Before this change, v2 used the v1 ClientPermissions here and simply returned false."
+    },
+    {
+     "id": "X3",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:91 - Privilege escalation. An all-clients MAP_ROLES / MAP_ROLES_COMPOSITE / MAP_ROLES_CLIENT_SCOPE permission also covers the realm-management client. RolePermissions.canMapRole (RolePermissions.java:308) and canMapComposite (RolePermissions.java:398) return true as soon as `clients().canMapRoles/canMapCompositeRoles(container)` is true, and they skip `checkAdminRoles`. An admin with an \"all clients\" map-roles permission, plus map-roles on a user (for example themselves), can assign realm-admin, manage-users and similar roles. With MAP_ROLES_COMPOSITE plus CONFIGURE on their own client, they can add admin roles as composites. In v1 this needed an explicit per-client opt-in on realm-management. With the v2 \"all clients\" resource it happens implicitly, and realm-management is not excluded."
+    },
+    {
+     "id": "X4",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:86 - `canView()` checks only the all-clients VIEW scope. An admin with the all-clients MANAGE permission gets canManage(), canManageClientScopes() and canManage(clientScope) = true, but canView(), canViewClientScopes() and canListClientScopes() = false. Such an admin can create and delete clients and client scopes but cannot list client scopes (ClientScopesResource.java:91 and :141), cannot read realm default client scopes (RealmAdminResource.java:241), and fails `requireView()` (ClientInitialAccessResource and others). Client listing also falls back to the non-paginated per-client path. In v1, manage-clients implies view. The v1 rule is that manage implies view, and the javadoc for canView(ClientScopeModel) treats VIEW or MANAGE as equivalent."
+    },
+    {
+     "id": "X5",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:211 - `hasPermission(client, scope)` evaluates the all-clients resource only when the client has no resource of its own. Once any permission names a specific client, even one for an unrelated scope, only that client's policies are evaluated, and grants from the all-clients permission are silently lost for that client. Example: all-clients MANAGE plus a per-client MAP_ROLES permission on client X makes canManage(X), canConfigure(X) and canView(X) return false. This is because the per-client resource created by getOrCreateResource has no type, so DefaultPolicyEvaluator never picks up the type-level permission."
+    },
+    {
+     "id": "X6",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:138 - `getClientsWithPermission` is wrong. `findByType(server, \"Clients\")` matches only the all-clients resource. Per-client resources are created by `AdminPermissionsSchema.getOrCreateResource` without a type, so they are never visited. The method also adds `resource.getName()`, the literal \"Clients\", to the result instead of client IDs. It can never return a real client ID."
+    },
+    {
+     "id": "X7",
+     "text": "server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:310 - `getResourceName` was not updated for the new CLIENTS type. Only USERS is mapped to a readable name (\"All users\" or the username). For Clients permissions, both the all-clients resource and the per-client resources (named by client UUID, with no display name) come back from PolicyResourceService with a null displayName. The admin UI therefore shows blank resource names instead of \"All clients\" or the clientId."
+    },
+    {
+     "id": "X8",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77 - The removal listener is now wrapped in `isFeatureEnabled(ADMIN_FINE_GRAINED_AUTHZ)`. This avoids the v2 UnsupportedOperationException, but nothing replaces the cleanup for v2. When a client is deleted, its v2 per-client resource and the scope permissions that reference its now-deleted ID stay in the admin-permissions client. Also, when the feature is fully disabled, v1 leftovers are no longer cleaned up on role, client or group deletion; before this change that cleanup always ran."
+    },
+    {
+     "id": "X9",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java:96 - The new javadoc for `requireView()` (and for `requireViewClientScopes()` at line 101) says it \"Returns true if ...\". Both methods are void and throw ForbiddenException, so the documentation is wrong. The other require* javadocs describe this correctly."
+    },
+    {
+     "id": "X10",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:262 - Dead code in the new class. The private `getEvaluationContext(...)` is never called, and `logger` (line 51), the static `TOKEN_EXCHANGE` import (line 46) and the `Scope` import are unused. It looks like copy-paste from ClientPermissions."
+    },
+    {
+     "id": "X11",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java:148 - Weak and state-leaking tests: - In testManageOnlyOneClient, the \"should fail\" check for removeDefaultClientScope fails earlier, at `getDefaultClientScopes()` (a view check), so the manage check on removeDefaultClientScope is never exercised. - Several tests change the shared managed realm and never restore it: myclient is renamed (line 166), a default client scope is moved to optional (line 175), and client roles are created and mapped to myadmin (lines 334 and 340). Only the permissions are cleaned up in @AfterEach. Later tests and reruns depend on test order. - testViewAllClients checks \"can't create a new client\" with `create(null)` (line 320), which does not represent a real create request. - The new tests do not cover the all-clients CONFIGURE / MAP_ROLES / MAP_ROLES_CLIENT_SCOPE scopes, a negative all-clients override, or a mix of per-client and all-clients permissions (the item 5 scenario)."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "Label 'area/ci' could not be found and needs to be created before Dependabot can use it"
+    },
+    {
+     "id": "Y2",
+     "text": "Label 'area/dependencies' could not be found and needs to be created before Dependabot can use it"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "[error-handling] services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:217-219 \u2014 when no per-client resource exists, the code fetches the \"Clients\" type resource and passes it straight to getPolicyStore().findByResource(server, resource) with no null check; JPAPolicyStore.findByResource dereferences resource.getId(). getResourceTypeResource returns null when (a) the realm turned admin permissions on before this change: AdminPermissionsSchema.init (server-spi-private/.../AdminPermissionsSchema.java:226-228) returns early once the admin-permissions client exists, and RealmAdapter.setAdminPermissionsEnabled re-runs init only when that client is missing, so the \"Clients\" resource and the configure / map-roles-client-scope / map-roles-composite scopes are never created; or (b) the realm has admin permissions turned off again (the client stays, and supportsAuthorizationSchema returns false). Scenario: an admin without manage-clients (e.g. myadmin with only query-users) opens GET /clients or GET /clients/{id} \u2192 canView(client) \u2192 canConfigure \u2192 canManage \u2192 hasPermission(client, MANAGE) \u2192 NullPointerException \u2192 HTTP 500 instead of 403 or a filtered list. In case (a), creating any Clients permission also fails (missing scopes \u2192 \"Scope [configure] does not exist\", or ModelException \"No scopes found.\" from getOrCreateResource). Fix: return false when the type resource is null, and add the missing schema resource and scopes for realms that already have the admin-permissions client (a migration step, or make init idempotent instead of returning early)."
+    },
+    {
+     "id": "Z2",
+     "text": "[broken-flow] services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:147-150 \u2014 canExchangeTo now throws UnsupportedOperationException. Before this change, MgmtPermissionsV2.clients() returned the V1 ClientPermissions. TOKEN_EXCHANGE (v1) has no dependency on admin-fine-grained-authz v1 (common/.../Profile.java:76), so it can be on together with admin-fine-grained-authz:v2. Scenario: with both on, a token exchange whose audience is another client reaches AbstractTokenExchangeProvider.java:276 \u2192 AdminPermissions.management(...).clients().canExchangeTo(...) \u2192 uncaught UnsupportedOperationException \u2192 500, where before it returned a 403 \"Client not allowed to exchange\". Fix: return false (deny) in V2 instead of throwing, or make the token exchange path check the feature before calling it."
+    },
+    {
+     "id": "Z3",
+     "text": "[auth-check] services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:214-222 \u2014 the \"all clients\" permission is consulted only when no per-client resource exists. Per-client resources created by AdminPermissionsSchema.getOrCreateResource (AdminPermissionsSchema.java:103-111) get no type. So DefaultPolicyEvaluator (lines 70-82) evaluates only policies attached to that resource, and findPolicyIdByNullResourceScope excludes the all-clients permission (it has the \"Clients\" resource attached). Scenario: admin A is granted VIEW (or MANAGE) on all clients. Later a permission for admin B is created on client X. From then on, A gets 403 on client X and X drops out of A's client list, although A's all-clients grant never changed. UserPermissionsV2 has the same pattern; this change copies it to clients. [unverified at runtime; follows from the evaluator and query code read]. Fix: when a per-client resource exists, also evaluate the \"Clients\" type resource (or set the type on per-object resources) and combine the results."
+    },
+    {
+     "id": "Z4",
+     "text": "[missing-feature] server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java:304-326 \u2014 getResourceName handles only USERS (\"All users\" / username). For Clients permissions it falls back to resource.getDisplayName(), and neither the \"Clients\" resource made by init nor per-client resources from getOrCreateResource set a display name. Scenario: GET .../policy/{id}/resources (PolicyResourceService.java:218) returns displayName null for every Clients permission resource, so the admin console shows blank names instead of \"All clients\" / the clientId. Fix: add a CLIENTS branch that returns \"All clients\" or the client's clientId."
+    },
+    {
+     "id": "Z5",
+     "text": "[data-loss] services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java:77 \u2014 the removal listener now runs only for V1. Nothing replaces it for V2: ClientApplicationSynchronizer removes only the deleted client's own resource server and \"client\" policies. Scenario: a client that has a V2 permission is deleted \u2192 its resource (named by the client UUID) and the scope permissions referencing it stay in the admin-permissions resource server for good. A permission that targeted only that client survives with a dangling resource and is shown with a raw UUID. Fix: on ClientRemovedEvent under V2, remove the client's resource from admin permissions and delete permissions left with no resources."
+    },
+    {
+     "id": "Z6",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:51,262-272 \u2014 unused `logger` and unused private method getEvaluationContext, copied from V1 (leftover)."
+    },
+    {
+     "id": "Z7",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:27,46 \u2014 unused imports Scope and static TOKEN_EXCHANGE (and ClientModelIdentity/DefaultEvaluationContext are used only by the dead method above)."
+    },
+    {
+     "id": "Z8",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:239-275 \u2014 hasPermission(String) repeats the scope-matching loop already in hasGrantedPermission and hasPermission(ClientModel, String) (duplicated logic in a new file)."
+    },
+    {
+     "id": "Z9",
+     "text": "services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java:95-103 \u2014 the Javadoc for the void methods requireView() and requireViewClientScopes() says \"Returns {@code true} if \u2026\"; they throw ForbiddenException instead (untrue comment)."
+    },
+    {
+     "id": "Z10",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java:147-153 \u2014 the pre-grant \"remove default client scope should fail\" check never calls removeDefaultClientScope: getDefaultClientScopes() is already forbidden and throws first, so the block passes without exercising the removal it claims to test."
+    },
+    {
+     "id": "Z11",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/UserResourceTypeEvaluationTest.java:35 \u2014 `import java.util.Arrays;` is unused now that the helper methods using it were removed."
+    },
+    {
+     "id": "Z12",
+     "text": "[missing-feature] services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java:125-143 \u2014 getClientsWithPermission looks up resources with findByType(server, \"Clients\"). Only the \"Clients\" type resource has that type; per-client resources have none. So it never returns per-client grants, and when an all-clients grant exists it returns the literal resource name \"Clients\" rather than client ids. Its only caller, AvailableRoleMappingResource.java:229-230, then calls realm.getClientById(\"Clients\").getRolesStream() \u2192 NPE. This bites only once that caller runs under V2; today it is guarded by the V1 feature check at AvailableRoleMappingResource.java:217. Fix: iterate the per-client resources (by name or owner) and expand an all-clients grant to all client ids."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 32,
+  "title": "Fix concurrent group access to prevent NullPointerException",
+  "golden": [
+   {
+    "id": "g32_0",
+    "comment": "Returning null from getSubGroupsCount() violates the GroupModel contract (Javadoc says it never returns null) and may lead to NPEs in callers that expect a non-null count."
+   },
+   {
+    "id": "g32_1",
+    "comment": "The reader thread isn\u2019t waited for; flipping deletedAll to true and asserting immediately can race and miss exceptions added just after the flag change, making this test flaky."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:274 - The null check is added only in getSubGroupsCount(). The same race (group deleted after the cached adapter was built, so getGroupModel() returns null) still gives an NPE in the neighbouring methods that call modelSupplier.get() directly: getSubGroupsStream at lines 256, 262 and 268, and the getAttributes/role-mapping/subgroup paths that pass modelSupplier into CachedGroup. The fix is partial and the same NPE is still reachable under concurrent delete and read."
+    },
+    {
+     "id": "W2",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:274-275 - A deleted group now makes getSubGroupsCount() return null, silently. The contract does not say null means \"group is gone\". The caller GroupUtils.populateSubGroupCount (GroupUtils.java:90) puts null into the representation, so the admin API shows a missing subGroupCount for a vanished group, or may unbox it somewhere else. The race is hidden, not handled: the group should be skipped or a not-found raised. Also, LazyModel (model/infinispan/.../LazyModel.java:15) only caches non-null results, so each call re-queries the DB for a deleted group."
+    },
+    {
+     "id": "W3",
+     "text": "services/src/main/java/org/keycloak/utils/GroupUtils.java:41 and :54 - The concurrent-delete NPE is not fixed in the code that the new test exercises. populateGroupHierarchyFromSubGroups does `session.groups().getGroupById(...)` for the parent and uses `parentModel` without a null check (in `groupEvaluator.canView(parentModel)`, `toRepresentation(groupEvaluator, parentModel, full)` and `populateSubGroupCount(parentModel, parent)`). If the parent is deleted between the child stream and this lookup, it throws an NPE. The group `group` taken from the stream can also be gone by the time getSubGroupsCount() runs. So the \"Fix concurrent group access\" change leaves other NPE sites, and the new test can still fail intermittently."
+    },
+    {
+     "id": "W4",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:60-62,67-71 - isUpdated() and getDelegateForUpdate() throw IllegalStateException(\"Not found in database\") when the group has been deleted. After invalidation, getSubGroupsCount() calls isUpdated() first, so a concurrently deleted and invalidated group throws before the new null-safe path runs. The new handling only covers the not-yet-invalidated case, and the two paths behave differently (null vs exception)."
+    },
+    {
+     "id": "W5",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:137-155 - The reader thread is never joined and is not a daemon thread. If a delete call throws, `deletedAll.set(true)` is never reached (no try/finally), the busy loop runs forever, and the JVM or test run hangs. It also keeps hammering the server after the test ends."
+    },
+    {
+     "id": "W6",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:155-158 - The assertion runs right after `deletedAll.set(true)`, without waiting for the reader thread's last iteration. An exception from an in-flight request can be added after the assertion has passed and is lost. The test can pass while the bug still exists, and results are non-deterministic. Joining the thread before asserting would fix it."
+    },
+    {
+     "id": "W7",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-118,121-148 - The test is a timing-dependent race with no guarantee that reads overlap deletes. The 100 groups are created sequentially and the reader is started only after creation. The reader starts with no sync, and if the deletes finish quickly the reader may run only a few times. It is likely flaky or ineffective as a regression test. It also never checks that the reads returned sensible data, only that no exception was thrown."
+    },
+    {
+     "id": "W8",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:119-130 - `groupUuuids` is a plain ArrayList filled inside `IntStream.range(...).forEach`. This is fine now (sequential), but it is not thread-safe if the stream is ever made parallel. The name has a typo (\"Uuuids\"), the method has stray blank lines and trailing whitespace at line 117, and the group names are not cleaned up if the test fails midway (leaks into other tests in the shared realm)."
+    },
+    {
+     "id": "W9",
+     "text": "services/src/main/java/org/keycloak/utils/GroupUtils.java:100 - The removed `groupMatchesSearchOrIsPathElement` was dead private code, so the removal is harmless. It is an unrelated cleanup bundled into a concurrency fix, along with the unrelated `@Override` on CachedGroup.getRealm (CachedGroup.java:61), which makes the change harder to review."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[error-handling] model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:256, :262, :268 - the three getSubGroupsStream(...) overloads still call modelSupplier.get().getSubGroupsStream(...) with no null check. getGroupModel() (line 298) returns null when the group was deleted (getGroupById returns null), which is the exact condition the patch guards in getSubGroupsCount(). Scenario: a group is removed by another thread/session after the cached adapter was handed out; a caller of getSubGroupsStream(search, first, max) or the exact variant then gets a NullPointerException. Fix: treat a null model the same way in these three methods (for example return Stream.empty(), or throw a clear not-found error), in the same way as getSubGroupsCount()."
+    },
+    {
+     "id": "X2",
+     "text": "[error-handling] services/src/main/java/org/keycloak/utils/GroupUtils.java:51-60 - parentModel = session.groups().getGroupById(realm, currGroup.getParentId()) is not null-checked. Scenario: the listing thread (GroupsResource.getGroups with populateHierarchy=true, default) holds a child group; another request deletes the parent (or the parent chain) before this lookup; getGroupById returns null; groupEvaluator.canView(parentModel) (when FGAP v2 is off), toRepresentation(groupEvaluator, parentModel, full) at line 56 and populateSubGroupCount(parentModel, parent) at line 60 then throw NPE, so the whole list request fails with 500. This is the same \"concurrent group access\" NPE class the change is titled for and it is on the exact path the new test uses (default subGroupsCount=true, populateHierarchy=true). Fix: if parentModel is null, drop the child and break (as the existing canView-false branch does), or skip it."
+    },
+    {
+     "id": "X3",
+     "text": "[other] model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:274-275 - getSubGroupsCount() now returns null when the group is gone, but GroupModel.getSubGroupsCount() is documented \"Never returns null\" (server-spi/src/main/java/org/keycloak/models/GroupModel.java:293-299). Callers (GroupUtils.java:90 -> GroupRepresentation.setSubGroupCount, GroupResource.java:108,191, GroupsResource.java:124, RealmAdminResource.java:1268) will silently serialize a missing count for a deleted group instead of seeing 0 or an error; any caller that unboxes the Long (long c = group.getSubGroupsCount()) would throw NPE. Fix: return 0L (or throw the same IllegalStateException/not-found used by getDelegateForUpdate) so the contract holds."
+    },
+    {
+     "id": "X4",
+     "text": "[other] tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117-158 (createMultiDeleteMultiReadMulti) - the test can leak a runaway thread and give false results. (a) deletedAll.set(true) is not in a finally block: if any remove() throws, the reader thread (non-daemon, new Thread(...).start()) loops forever, keeps hammering the server and can keep the test JVM alive. (b) The thread is never joined, so assertThat(caughtExceptions, empty()) at line 157 can run while the reader is still in a request (an exception thrown by the last in-flight call is missed or lands after the assert). (c) The final reader call can also race with teardown/realm cleanup after the test ends. Fix: keep the Thread reference, set the flag in finally, join() it before asserting."
+    },
+    {
+     "id": "X5",
+     "text": "[other] tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:118-158 - the test may not fail without the fix, and does not name the failure it targets. The reader only reports exceptions seen by the admin client; a server-side NPE would show as a 500 -> WebApplicationException only if the race actually hits (100 top-level groups, brief listing, a single reader thread). There is no assertion that the reader ran at least once or that a race window was reached, so an always-green outcome is possible. Fix: assert the reader completed some minimum number of iterations, and consider more iterations or failing on any 5xx explicitly."
+    },
+    {
+     "id": "X6",
+     "text": "services/src/main/java/org/keycloak/utils/GroupUtils.java:101-110 (removed lines) - deletion of the unused private groupMatchesSearchOrIsPathElement is unrelated to the GOAL (scope creep, harmless; the method had no callers in this file)."
+    },
+    {
+     "id": "X7",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61 - the added @Override on getRealm() is unrelated to the GOAL (scope creep, valid because InRealm declares getRealm())."
+    },
+    {
+     "id": "X8",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:117 - a stray whitespace-only line with trailing spaces before @Test, and a name typo groupUuuids (three u's) at lines 120-130 and 152."
+    },
+    {
+     "id": "X9",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:127 - created groups are named \"Test Group N\" with no cleanup if the test fails midway; leftover groups can affect other tests in the same realm."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "getSubGroupsCount() returns null when the model is concurrently deleted, which violates the interface contract that states 'Never returns {@code null}' \u2014 should return 0L instead"
+    },
+    {
+     "id": "Y2",
+     "text": "getSubGroupsStream(...) overloads at lines 256/262/268 use modelSupplier.get() without null checks and are susceptible to the same race condition NPE"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:272-275: getSubGroupsCount() now returns null when the group has been deleted, but GroupModel.getSubGroupsCount() is documented \"Never returns null\" (server-spi GroupModel.java:~293). Callers such as GroupUtils.populateSubGroupCount (GroupUtils.java:90) and GroupsResource/GroupResource pass the value straight to the representation. A deleted group therefore comes back with a silently missing subGroupCount instead of being skipped or failing in a defined way. Any caller that unboxes the Long will still NPE."
+    },
+    {
+     "id": "Z2",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:254-268: the three paged getSubGroupsStream(...) overloads still call modelSupplier.get().getSubGroupsStream(...) with no null check. This is the same race (cached adapter, group deleted concurrently, so the supplier returns null) and it still throws NullPointerException. The fix is partial and covers only one of the unsafe call sites."
+    },
+    {
+     "id": "Z3",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/GroupAdapter.java:237-248: getSubGroupsStream() passes modelSupplier into cached.getSubGroups(...), which loads lazily from the supplier. If the group is already gone, the supplier yields null and the lazy loader dereferences it (same for getAttributes and getRoleMappings at lines 149-204). These paths are not guarded either, so concurrent deletion can still cause NPEs there."
+    },
+    {
+     "id": "Z4",
+     "text": "services/src/main/java/org/keycloak/utils/GroupUtils.java:~45-60: in populateGroupHierarchyFromSubGroups, session.groups().getGroupById(realm, parentId) can return null if the parent is deleted concurrently. parentModel is then passed to groupEvaluator.canView(parentModel), toRepresentation and populateSubGroupCount without a null check, so the same concurrent-delete NPE is possible through this path. This is the actual caller of the bulk groups read that the new test exercises."
+    },
+    {
+     "id": "Z5",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:~139-157: the reader thread is never joined or stopped deterministically. deletedAll.set(true) is followed immediately by the assertion, so an exception thrown by the reader's last in-flight request can be missed. The thread is also non-daemon and not interrupted. If a delete call throws, the test fails with the reader still running against a torn-down realm. Wait for the thread (join) before asserting."
+    },
+    {
+     "id": "Z6",
+     "text": "tests/base/src/test/java/org/keycloak/tests/admin/group/GroupTest.java:~117-158: the test is a timing-dependent race with no guarantee the reader overlaps the deletes. It can pass without exercising the bug, and it does not assert that the reader ran at all. It also only reads briefs with no subGroupsCount, so it does not cover getSubGroupsCount(), the one method the fix changed. A deterministic unit test of GroupAdapter with a null delegate is missing. Minor: the blank line with trailing whitespace before @Test, the \"groupUuuids\" typo, and the unused/implicit imports."
+    },
+    {
+     "id": "Z7",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/entities/CachedGroup.java:61: adding @Override to getRealm() is an unrelated cosmetic change that has nothing to do with the NPE fix. The removal of the unused groupMatchesSearchOrIsPathElement in GroupUtils.java is also unrelated cleanup mixed into a bug-fix change."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 33,
+  "title": "Replays Self-Serve Bulk Delete System",
+  "golden": [
+   {
+    "id": "g33_0",
+    "comment": "The BrowserReportingCollectorEndpoint returns HttpResponse objects but the endpoint inherits from Endpoint which expects rest_framework.response.Response objects."
+   },
+   {
+    "id": "g33_1",
+    "comment": "In BaseDetectorTypeValidator.update(), the validator incorrectly updates instance.type using validated_data.get('detector_type') instead of validated_data.get('type')."
+   },
+   {
+    "id": "g33_2",
+    "comment": "Using zip(error_ids, events.values()) assumes the get_multi result preserves the input order; dict value order is not guaranteed to match error_ids, so event data can be paired with the wrong ID (missing nodes also shift alignment)."
+   },
+   {
+    "id": "g33_3",
+    "comment": "Hardcoded empty data passed to TableWidgetVisualization causes it to always render an empty table instead of displaying actual results when the feature flag is enabled."
+   },
+   {
+    "id": "g33_4",
+    "comment": "Validation logic incorrectly uses .get('timestamp'), which treats a timestamp of 0 as absent. It should directly check 'timestamp' in self.initial_data to ensure proper field presence detection, preventing both 'age=0' and 'timestamp' from passing mutual-exclusion validation."
+   },
+   {
+    "id": "g33_5",
+    "comment": "Analytics events are recorded before the feature flag check, resulting in analytics being logged for all requests, including those that return 404 due to the feature being disabled. This can lead to misleading analytics data."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "HIDDEN_ATTRIBUTES filter is only applied when searchQuery is non-empty; when searchQuery is empty (default state), internal attributes (is_segment, project_id, received) are visible to users because the early return at line 62 returns sorted directly without filtering"
+    },
+    {
+     "id": "W2",
+     "text": "BrowserReportSerializer allows reports with neither age nor timestamp since both fields are required=False and field-level validators only run when their respective field is present; need object-level validate() method to ensure at least one field is provided"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:155 - Error timestamps and breadcrumb timestamps use different units. Error timestamps come from nodestore event data and are in seconds (`data[\"timestamp\"]`). The top-level rrweb event `timestamp` is in milliseconds (see `ms()` in replays/testutils.py: \"rrweb timestamps are in ms\"). So `error_ts < event_ts` is always true, and every error is printed before the first breadcrumb. The chronological merge that the feature depends on never happens, and the log lines mix seconds and milliseconds. The tests miss this because they give the rrweb events timestamps in seconds."
+    },
+    {
+     "id": "X2",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:118 - `zip(error_ids, events.values())` assumes `nodestore.get_multi` returns values in the same order as the requested ids, one for each id. It does not: it removes duplicate ids, and it appends cache hits after the items fetched from the backend. So an `ErrorEvent.id` can be paired with another error's title, message and timestamp."
+    },
+    {
+     "id": "X3",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:67 - `get_filter_params` falls back to the default stats period (14 days), and the frontend sends no start or end. For a replay older than 14 days (retention is 90), `query_replay_instance` returns nothing, so the error context is silently left out. The Snuba query also runs when `enable_error_context=false` (line 87), even though its result is thrown away."
+    },
+    {
+     "id": "X4",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:81 - The client's `field` query params go straight into `process_raw_response`. A field the replay response doesn't have raises KeyError in `generate_restricted_fieldset`, which gives a 500. A field list that leaves out `error_ids` silently turns the error context off."
+    },
+    {
+     "id": "X5",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:100 - The full `error_events` list is passed to `analyze_recording_segments` for every page of segments. With more than one page, every error is repeated on every page, including pages whose segments it doesn't belong to, and it lands at the start or end of that page's logs."
+    },
+    {
+     "id": "X6",
+     "text": "src/sentry/issues/endpoints/browser_reporting_collector.py:43 - `destination` and `attempts` are required fields (`attempts` must be at least 1). These are internal fields of the spec's report object; browsers serialize only `age`/`timestamp`, `type`, `url`, `user_agent` and `body`. Real browser payloads therefore fail validation and get a 422, so the collector would record no metrics for real traffic."
+    },
+    {
+     "id": "X7",
+     "text": "src/sentry/issues/endpoints/browser_reporting_collector.py:52 - The check that `age` and `timestamp` are not both present uses truthiness (`initial_data.get(\"age\")` / `.get(\"timestamp\")`). A value of 0 for either one gets past the check. A report with neither `age` nor `timestamp` is also accepted, though each spec requires one of them."
+    },
+    {
+     "id": "X8",
+     "text": "src/sentry/issues/endpoints/browser_reporting_collector.py:108 - One invalid report rejects the whole batch with a 422, so the valid reports sent with it are dropped and no metrics are recorded for them."
+    },
+    {
+     "id": "X9",
+     "text": "src/sentry/workflow_engine/endpoints/validators/error_detector.py:45 - `ErrorDetectorValidator` inherits the new `owner` field but overrides `create()` and never passes `owner_user_id`/`owner_team_id` to `Detector.objects.create`. An owner sent when creating an error detector is validated and then silently ignored."
+    },
+    {
+     "id": "X10",
+     "text": "static/app/views/dashboards/widgetCard/chart.tsx:165 - With the `use-table-widget-visualization` flag on, `TableWidgetVisualization` is rendered with `columns={[]}` and empty `tableData`, not the widget's results. Every table widget shows as an empty table for orgs that have the flag."
+    },
+    {
+     "id": "X11",
+     "text": "static/app/views/explore/hooks/useTraceItemAttributeKeys.tsx:39 - The refactor changes behavior: - The query key no longer includes the org slug. With \"All projects\" (empty project list) the key is the same across orgs, so attributes cached for one org can be shown in another. - The `environment` filter is no longer sent. - The old `staleTime: 0` / `retry: false` / `refetchOnWindowFocus: false` settings are gone, so the request now retries and refetches when the window regains focus. - `isLoading` is now `isFetching`, so it is also true during background refetches."
+    },
+    {
+     "id": "X12",
+     "text": "tests/sentry/replays/tasks/test_delete_replays_bulk.py:97 - The only test with `max_segment_id: None` mocks `delete_matched_rows`, so the new `None` branch in `_make_recording_filenames` (src/sentry/replays/usecases/delete.py:89) is never run. Nothing tests that a null `max_segment_id` skips deleting segments and still archives the replay."
+    },
+    {
+     "id": "X13",
+     "text": "src/sentry/integrations/source_code_management/commit_context.py:584 - `get_environment_info` calls `issue.get_recommended_event()` for every issue in the PR comment: at least one Snuba query, two when it falls back to the latest event, plus a nodestore fetch. The environment shown comes from that single event, so an issue seen in several environments is labeled with just one of them."
+    },
+    {
+     "id": "X14",
+     "text": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:81 - The `preprod_artifact.api.assemble` analytics event is recorded before the feature-flag check, so requests that are then rejected with 403 are still counted as assembles."
+    },
+    {
+     "id": "X15",
+     "text": "src/sentry/grouping/parameterization.py:335 - After `ParameterizationRegexExperiment` was removed, the nested `_handle_regex_match` in `parametrize_w_experiments` is never used (dead code)."
+    },
+    {
+     "id": "X16",
+     "text": "static/app/views/performance/newTraceDetails/traceTabsAndVitals.tsx:93 - The old `Container` had `align-items: center` and `gap: space(1)`. The `<Flex>` that replaced it (and the inner vitals `<Flex>` in `Placeholder`) only sets `justify`, so the tabs and vitals are no longer vertically centered or spaced."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[broken-flow] src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:150-160 \u2014 gen_request_data compares the nodestore error \"timestamp\" (seconds, ~1.7e9) with the rrweb event's top-level \"timestamp\" (milliseconds, ~1.7e12; see src/sentry/replays/testutils.py:326 \"rrweb timestamps are in ms\"). Scenario: with real recordings `error_ts < event_ts` is always true, so every error is emitted before the first breadcrumb instead of in chronological order, and the log lines mix \"at <seconds>\" and \"at <ms>\" timestamps sent to Seer. The new tests use second-based top-level timestamps, so they pass while hiding this. Fix: compare in one unit (e.g. error_ts * 1000 vs event timestamp) and print a consistent unit."
+    },
+    {
+     "id": "Y2",
+     "text": "[error-handling] src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:70-85 \u2014 query_replay_instance/process_raw_response run unguarded before pagination, and before the enable_error_context=false check (line 87). Scenario: a Snuba timeout/rate limit, or a `field` query param naming a key not in the row (KeyError in generate_restricted_fieldset), now makes the whole summary request 500, even when the caller asked to disable error context; previously the endpoint didn't touch Snuba. Fix: skip the query when error context is disabled and wrap it like fetch_error_details does (fall back to no errors)."
+    },
+    {
+     "id": "Y3",
+     "text": "[broken-flow] src/sentry/replays/tasks.py:100 (reached from src/sentry/replays/scripts/delete_replays.py:91-92) \u2014 the same `max(segment_id)` query (scripts/delete_replays.py:120) can return NULL, but delete_replays_script_async still does `range(0, max_segment_id)`. Scenario: running the delete script on a replay with no ingested segments raises TypeError in the task, i.e. the crash this change fixed for the bulk-delete path still happens on the script path. Fix: apply the same None guard there."
+    },
+    {
+     "id": "Y4",
+     "text": "[error-handling] src/sentry/hybridcloud/tasks/deliver_webhooks.py:239 \u2014 drain_mailbox_parallel gets processing_deadline_duration=120, but its own loop runs until `timezone.now() + BATCH_SCHEDULE_OFFSET` (3 minutes = 180s, line 294). Scenario: with a backlog the taskworker kills the task at 120s, before the 180s check is reached and possibly between a successful HTTP delivery and `payload_record.delete()`, so that webhook is sent again. Fix: set the deadline above BATCH_SCHEDULE_OFFSET plus one request timeout (as drain_mailbox does with 300)."
+    },
+    {
+     "id": "Y5",
+     "text": "[missing-feature] src/sentry/workflow_engine/endpoints/validators/error_detector.py:45-53 \u2014 ErrorDetectorValidator extends BaseDetectorTypeValidator (so it now accepts and validates `owner`), but its own create() never passes owner_user_id/owner_team_id. Scenario: POSTing an error detector with `\"owner\": \"team:5\"` returns 201 with no owner set, and the value is silently dropped. Fix: set the owner fields in ErrorDetectorValidator.create too (or share a helper with the base create)."
+    },
+    {
+     "id": "Y6",
+     "text": "[broken-flow] static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:61-67 \u2014 HIDDEN_ATTRIBUTES is only applied in the search branch; when the search box is empty (the default) the early `return sorted` still shows is_segment/project_id/received. Fix: filter hidden attributes before the empty-search early return."
+    },
+    {
+     "id": "Y7",
+     "text": "[scope-creep] whole diff (e.g. src/sentry/constants.py:724 and src/sentry/projectoptions/defaults.py:205 autofix default \"low\"\u2192\"off\"; src/sentry/migrations/0917_*/0920_* bodies replaced with no-ops; webhook/check_auth task deadlines; explore Visualize yAxes\u2192yAxis refactor; feedback summary UI; detector ownership; browser report validation) \u2014 ~30 unrelated upstream commits ship under a \"Replays Self-Serve Bulk Delete System\" step. Several of them change runtime behaviour (defaults, migrations, task deadlines) that nobody reviewing a replays-delete step would expect. Fix: split them out, or restate the step's goal to cover them."
+    },
+    {
+     "id": "Y8",
+     "text": "src/sentry/grouping/parameterization.py:335-343 \u2014 the inner `_handle_regex_match` in parametrize_w_experiments is now dead code, since regex experiments were removed."
+    },
+    {
+     "id": "Y9",
+     "text": "src/sentry/integrations/github/integration.py:394 and src/sentry/integrations/gitlab/integration.py:240 \u2014 format_comment_subtitle has no callers left."
+    },
+    {
+     "id": "Y10",
+     "text": "src/sentry/replays/usecases/delete.py:88 \u2014 typo \"segements\"."
+    },
+    {
+     "id": "Y11",
+     "text": "src/sentry/integrations/source_code_management/commit_context.py:143 \u2014 MERGED_PR_SINGLE_ISSUE_TEMPLATE ends in \"\\n\" and the callers also join items with \"\\n\", which leaves a blank line between every list item and an extra blank line before the footer (the tests encode this)."
+    },
+    {
+     "id": "Y12",
+     "text": "static/app/views/dashboards/widgets/tableWidget/defaultTableCellRenderers.tsx:35 \u2014 header alignment is computed from column.name (the display label) rather than column.key. A renamed column without an explicit type is aligned as if its label were the field name."
+    },
+    {
+     "id": "Y13",
+     "text": "[other] src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:118 \u2014 `zip(error_ids, events.values())` assumes nodestore.get_multi returns values in error_ids order. It doesn't: get_multi dedups ids and returns uncached items first, then cached ones (src/sentry/nodestore/base.py:199-205). Scenario: when some error events are cached and others aren't, or error_ids has duplicates, each ErrorEvent gets another error's id. The id isn't printed yet, so this bites as soon as anything uses it. Fix: look up `events.get(node_id)` per id instead of zipping."
+    },
+    {
+     "id": "Y14",
+     "text": "[input-validation] src/sentry/issues/endpoints/browser_reporting_collector.py:50-60 \u2014 the age/timestamp exclusivity checks test truthiness (`self.initial_data.get(\"age\")`), and neither field is required. Scenario: a report with `timestamp` plus `\"age\": 0`, or with neither field, is accepted as valid although it matches neither spec format. Fix: test `\"age\" in self.initial_data` and add a `validate()` that requires exactly one of them."
+    },
+    {
+     "id": "Y15",
+     "text": "[other] src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:81-88 \u2014 analytics.record(\"preprod_artifact.api.assemble\") fires before the feature-flag check and all validation. Scenario: orgs without organizations:preprod-artifact-assemble (which get a 404) and invalid requests are counted as assemble calls, so the metric overstates usage. Fix: record after the feature check (or after a successful assemble)."
+    },
+    {
+     "id": "Y16",
+     "text": "[missing-feature] static/app/views/dashboards/widgetCard/chart.tsx:164-174 \u2014 the `use-table-widget-visualization` branch renders TableWidgetVisualization with hard-coded empty columns and data, ignoring tableResults. The flag isn't registered anywhere in src/sentry, so the branch is unreachable today. Scenario: once the flag is registered and turned on for an org, every table widget on its dashboards renders empty. Fix: pass the real result data/meta (or keep the placeholder out until it is wired)."
+    },
+    {
+     "id": "Y17",
+     "text": "[other] static/app/components/feedback/list/useFeedbackSummary.tsx:36-38 \u2014 `enabled: Boolean(normalizedDateRange)` is always true, because normalizeDateTimeParams always returns an object, so the check never gates anything. Fix: check the specific fields (start/end or statsPeriod), or drop the condition."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:118 - `fetch_error_details` pairs `zip(error_ids, events.values())`, but `nodestore.backend.get_multi` returns a dict keyed by node id. That dict is not guaranteed to follow the input order: cached items are merged in after uncached ones (`items.update(cache_items)`), duplicate ids are removed, and backends may leave out missing keys. So error ids get attached to the wrong title/message/timestamp, and when an event is missing every later entry shifts by one. The lookup should go by node id (`events.get(node_id)`), not by position."
+    },
+    {
+     "id": "Z2",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:153 - The merge compares error timestamps with rrweb event timestamps, and the units differ. Error events from nodestore have `timestamp` in seconds (about 1.7e9). Top-level rrweb event `timestamp` values are in milliseconds (about 1.7e12; see `replays/testutils.py`, \"rrweb timestamps are in ms\"). In practice every error therefore sorts before the first breadcrumb, so the \"chronological\" interleaving sent to Seer is wrong. The log lines also print mixed units. The tests only pass because they use second-based rrweb timestamps."
+    },
+    {
+     "id": "Z3",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:107 - Node ids are built with the replay's own `project_id` for every error id. A replay's `error_ids` often include errors from other projects in the org (for example backend errors linked through trace or replay context). Those lookups miss and are dropped silently, so the summary leaves out cross-project errors."
+    },
+    {
+     "id": "Z4",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:100 - `error_events` is computed once for the whole replay and partial-bound into `on_results`, which runs per paginated page of segments. Every page gets all of the replay's errors: errors from other pages' time ranges are added to each page (as leading or trailing \"remaining\" errors), so they are duplicated across pages and placed wrongly relative to that page's breadcrumbs."
+    },
+    {
+     "id": "Z5",
+     "text": "src/sentry/replays/endpoints/project_replay_summarize_breadcrumbs.py:81 - The client-supplied `field` query params are passed straight into `process_raw_response`. If a caller sends `field` values that do not include `error_ids`, error context is silently lost. If they send an unknown field, `generate_restricted_fieldset` raises a KeyError and the request returns a 500. This endpoint needs `error_ids` internally and should not let the client restrict the fields."
+    },
+    {
+     "id": "Z6",
+     "text": "src/sentry/issues/endpoints/browser_reporting_collector.py:43 - `destination` and `attempts` (line 44) are required fields. They are internal fields of the spec's report concept, not part of the serialized report that browsers POST. Chrome sends `{age, body, type, url, user_agent}`. Real browser reports therefore fail validation and get a 422. Also, one invalid report makes the whole batch return 422, so the valid reports in the same POST are thrown away too."
+    },
+    {
+     "id": "Z7",
+     "text": "src/sentry/issues/endpoints/browser_reporting_collector.py:52 - The age/timestamp mutual-exclusion check uses truthiness (`self.initial_data.get(\"age\")` here and `.get(\"timestamp\")` at line 58). A report with `age: 0`, which is common, plus a `timestamp` is accepted even though the two must not appear together. A report with neither `age` nor `timestamp` is also accepted, because both fields are optional and the validators only run when their own field is present."
+    },
+    {
+     "id": "Z8",
+     "text": "src/sentry/hybridcloud/tasks/deliver_webhooks.py:239 - `drain_mailbox_parallel` gets `processing_deadline_duration=120`, but its own delivery loop runs until `BATCH_SCHEDULE_OFFSET` (3 minutes = 180s). Busy mailboxes will be killed by the taskworker deadline in the middle of a delivery batch instead of exiting cleanly at the loop deadline. This can leave in-flight deliveries and attempt or schedule bookkeeping half-done, and causes retries or duplicate sends."
+    },
+    {
+     "id": "Z9",
+     "text": "src/sentry/preprod/api/endpoints/organization_preprod_artifact_assemble.py:81 - The `preprod_artifact.api.assemble` analytics event is recorded before the `organizations:preprod-artifact-assemble` feature check and before any validation. Requests that are rejected (feature off, bad payload) are counted as assemble calls, which inflates the metric."
+    },
+    {
+     "id": "Z10",
+     "text": "static/app/views/performance/newTraceDetails/traceDrawer/details/span/eapSections/attributes.tsx:62 - `HIDDEN_ATTRIBUTES` is only applied inside the search-filter branch. When the search box is empty, the early `return sorted;` still shows `is_segment`, `project_id` and `received`. They are hidden only while a search query is typed, which is the opposite of the intent."
+    },
+    {
+     "id": "Z11",
+     "text": "static/app/views/dashboards/widgetCard/chart.tsx:165 - When `use-table-widget-visualization` is enabled, `TableWidgetVisualization` is rendered with `columns={[]}` and empty `tableData`. The real `result.data`/`result.meta`, loading state and title are ignored, and because `columns` is `[]` (not nullish) the column fallback never runs. Every table widget for flagged orgs shows an empty table."
+    },
+    {
+     "id": "Z12",
+     "text": "src/sentry/integrations/source_code_management/commit_context.py:586 - `get_environment_info` calls `issue.get_recommended_event()` once for every issue in the PR comment. That adds a Snuba query plus a nodestore fetch per issue, done synchronously in the comment task. The environment shown is just whichever event was recommended, not the environment(s) where the issue happened after the deploy, so the \"in `env`\" note can be misleading. The new template also puts the (truncated) title in markdown link text without escaping it, so titles containing `]`, `*` or backticks, or cut in the middle of one, break the link formatting."
+    },
+    {
+     "id": "Z13",
+     "text": "static/app/components/events/eventAttachments.tsx:143 - The removed `FlexCenter` wrapper applied `overflowEllipsis` (overflow hidden) to the grid cell. The plain `<Flex align=\"center\">` does not set overflow or min-width, so the inner `Name` ellipsis no longer works and long attachment names overflow the `1fr` column, pushing the size and action columns out of place."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 34,
+  "title": "Unified Storage Performance Optimizations",
+  "golden": [
+   {
+    "id": "g34_0",
+    "comment": "A race condition in BuildIndex allows multiple goroutines to concurrently build the same expensive index for the same key. This is caused by moving the b.cacheMu lock from protecting the entire function to only protecting the final cache assignment. "
+   },
+   {
+    "id": "g34_1",
+    "comment": "Calling s.search.TotalDocs() here may race with concurrent index creation: TotalDocs iterates b.cache without synchronization, and the event watcher goroutine started just above could trigger BuildIndex writes concurrently, potentially causing a concurrent map read/write panic."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "pkg/storage/unified/resource/server.go:258 - NewResourceServer now calls s.Init(ctx) synchronously. Every constructor caller (sql.NewResourceServer used at wire/startup in unified/client.go, the standalone storage-server service start, restoptions.go, tests) now runs lifecycle Init (DB connect and migrations) and the full search index build during construction. Startup blocks until all indexes are built, and any index or DB error makes construction fail for the whole process. Before, this happened lazily on the first request. This is a significant behaviour change, and no test covers it."
+    },
+    {
+     "id": "W2",
+     "text": "pkg/storage/unified/resource/server.go:258-262 - When Init fails, NewResourceServer returns nil, err without calling cancel() on the context created above it, and without stopping the lifecycle or backend. The cancelable context leaks. The watcher goroutines already started by search.init and the backend DB connection are never stopped."
+    },
+    {
+     "id": "W3",
+     "text": "pkg/storage/unified/resource/server.go:321 - Stop() still sets s.initErr = \"service is stopping\", but the per-request s.Init(ctx) checks that surfaced it have all been removed (Create, Update, Delete, Read, List, Watch, Search, History, Origin, IsHealthy, PutBlob, GetBlob). After Stop, requests are no longer rejected and run against a stopped backend. Stop is also called without guarding against the Init once."
+    },
+    {
+     "id": "W4",
+     "text": "pkg/storage/unified/resource/server.go:305-310 - Init order was swapped so search.init runs before initWatcher. search.init can take a long time and starts its own WatchWriteEvents consumer. Until it finishes, the server-level watcher (and mostRecentRV) is not running. Events written meanwhile are not streamed to Watch clients and mostRecentRV stays stale. The swap is unexplained, and no test covers it."
+    },
+    {
+     "id": "W5",
+     "text": "pkg/storage/unified/resource/server.go:925,930 - History and Origin dereference s.search with no nil check. Init used to run first and Search had a nil check, but these two never did. With search not configured (the default in NewRESTOptionsGetterMemory, file and CDK setups) they panic on a nil pointer. This is pre-existing, but the change touched these functions and left it in."
+    },
+    {
+     "id": "W6",
+     "text": "pkg/storage/unified/search/bleve.go:96-98 (BuildIndex) - The cacheMu lock around the whole build was removed, so BuildIndex now runs concurrently. That is intended for the init workers, but nothing de-duplicates builds for the same key. getOrCreateIndex and the init workers can build the same NamespacedResource twice. For file indexes the second bleve.New(dir) fails because the directory already exists. For memory indexes the second build silently overwrites the cache entry at line 138 and leaks the first index, which is never closed."
+    },
+    {
+     "id": "W7",
+     "text": "pkg/storage/unified/search/bleve.go:146 - TotalDocs iterates b.cache with no lock. It is now also called from the new log line in search.go:216 and from the metrics collector, while BuildIndex writes the map under cacheMu at line 137. This is a data race and can cause a \"concurrent map iteration and map write\" fatal error. It needs cacheMu.RLock."
+    },
+    {
+     "id": "W8",
+     "text": "pkg/storage/unified/resource/search.go:216 - The new \"search index initialized\" log calls s.search.TotalDocs() while the event watcher goroutine started above it is already indexing (see bleve.go:146 race). The log also runs before the error-free return, but only on the success path, so a failed init logs nothing."
+    },
+    {
+     "id": "W9",
+     "text": "pkg/server/module_server_test.go:35-38 - The postgres skip with a \"TODO fix this test\" comment hides a failing integration test rather than fixing it. It is unrelated to the performance change, and it suggests the new eager Init breaks this test on postgres. This should be root-caused and not skipped."
+    },
+    {
+     "id": "W10",
+     "text": "pkg/storage/unified/sql/backend.go:134 and resource/search.go:181,239 - The ctx shadowing fix (ctx, span := ...) is correct. However, in search.init the span now covers only the function, while the watcher goroutine and workers keep using ctx, which the deferred span.End() ends before the goroutines finish. This is a minor trace-correctness issue and not a functional bug."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[error-handling] pkg/storage/unified/resource/server.go:319-340 (Stop) \u2014 Stop still sets s.initErr to \"service is stopping\" / \"service is stopped\", but this change removed every reader of it (the s.Init(ctx) call at the top of Create, Update, Delete, Read, List, Watch, Search, History, Origin, IsHealthy, PutBlob, GetBlob). Scenario: after Stop() (lifecycle stopped, s.cancel() called), Create/Update/Delete/Read/List are no longer rejected. They go straight to s.backend, whose pollers and DB are shut down. Callers get a backend error, or a write goes through during shutdown, instead of the previous \"service is stopped\" error. Fix: check s.initErr (or a stopped flag) at the top of the write paths, or drop the dead assignments on purpose."
+    },
+    {
+     "id": "X2",
+     "text": "[error-handling] pkg/storage/unified/resource/server.go:258-262 \u2014 when s.Init fails, NewResourceServer returns (nil, err) without calling cancel() and without calling s.lifecycle.Stop. Scenario: lifecycle.Init succeeded, then search.init fails (for example GetResourceStats errors). The SQL backend is left initialised, and the search watch goroutine (search.go:203-211, started on context.Background()) may already be running. Nothing can stop any of it because the caller gets no server. Before this change a failed Init surfaced on a request, and the server object still existed and could be Stop()ed. Fix: on error call s.cancel() and s.lifecycle.Stop(ctx) before returning."
+    },
+    {
+     "id": "X3",
+     "text": "[race] pkg/storage/unified/search/bleve.go:144-152 (TotalDocs), called at pkg/storage/unified/resource/search.go:216 \u2014 TotalDocs ranges over b.cache without taking cacheMu. The new log line in init() runs after the goroutine that handles watch events has started. handleEvent calls getOrCreateIndex, which calls BuildIndex, which writes b.cache. BuildIndex now also runs in parallel across init workers and request goroutines. Scenario: an event for a not-yet-indexed resource arrives while init logs total_docs, or the metrics collector at bleve_index_metrics.go:96 scrapes during startup. The result is Go's fatal \"concurrent map iteration and map write\", which kills the process. The old lock in BuildIndex never protected this, because the reader never locked. This change adds a new call site and more concurrent writers. Fix: take b.cacheMu.RLock() in TotalDocs."
+    },
+    {
+     "id": "X4",
+     "text": "[race] pkg/storage/unified/search/bleve.go:88-139 \u2014 the cacheMu lock that used to serialise whole builds is removed, and only the map write is locked now. That is right for init parallelism, but getOrCreateIndex (search.go:288-307, check GetIndex, then build) has no per-key guard. Scenario: two concurrent Search requests, or a Search plus a watch event, for the same key before it is cached. Both run BuildIndex and both do a full ListIterator scan. For file-backed indexes (size over FileThreshold), the second bleve.New(dir) hits an existing directory and fails, and the search returns an error. For memory indexes, the later one overwrites b.cache[key] and the earlier bleve index is never closed, so it leaks. IndexTenants is also incremented twice. Both outcomes were possible before, but the old lock at least stopped the two scans running at the same time. Fix: add a per-key build guard (singleflight or a per-key mutex) in getOrCreateIndex or BuildIndex."
+    },
+    {
+     "id": "X5",
+     "text": "pkg/storage/unified/resource/server.go:259-260 \u2014 the error is logged here and again inside Init (server.go:314), so it appears twice."
+    },
+    {
+     "id": "X6",
+     "text": "pkg/storage/unified/search/bleve.go:99-101 \u2014 the \"TODO, check last RV\" Info log is now a bare comment, so the file-index case no longer logs anything. Presumably intended; mentioned for completeness."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "pkg/storage/unified/search/bleve.go:98 (and 137-139): BuildIndex no longer holds cacheMu while building, and nothing else de-duplicates builds per key. getOrCreateIndex (search.go) does GetIndex then build with no re-check or singleflight. Two concurrent callers for the same key, such as a Search request and a watch event, or init workers, will both build an index. For file-backed indexes the second bleve.New(dir) fails because the path already exists, so the request or event fails. For memory indexes the second index silently overwrites the first in the cache at line 138, and the first one is never closed, which leaks it and its documents. The old whole-function lock at least serialised this. The fix is a per-key lock or singleflight, plus a re-check of the cache before inserting."
+    },
+    {
+     "id": "Y2",
+     "text": "pkg/storage/unified/search/bleve.go:144-146: TotalDocs iterates b.cache with no lock. BuildIndex now writes the map from many goroutines (init workers, handleEvent, Search) while the Prometheus collector (bleve_index_metrics.go:96) and the new log line in search.init call TotalDocs. Concurrent map iteration and map write is a fatal runtime error in Go (\"concurrent map iteration and map write\"), not just a data race, so the process can crash. TotalDocs needs cacheMu.RLock."
+    },
+    {
+     "id": "Y3",
+     "text": "pkg/storage/unified/resource/server.go:258: Init (lifecycle init, full search index build of every resource above the minimum size, then the watcher) now runs synchronously inside NewResourceServer. Constructing the server, and so Grafana or storage-server startup, blocks for the whole initial index build. Any failure, such as a transient DB error or an index error, makes construction fail outright. Before, it was lazy and retried by the first request, though sync.Once meant it was never retried either. Callers that build the server and never use it (apistore/restoptions.go:52 and :87, client.go:67 and :101) now pay this cost and risk. The error is also logged twice (line 259 and again in Init)."
+    },
+    {
+     "id": "Y4",
+     "text": "pkg/storage/unified/resource/server.go:320-321 together with the removal of s.Init(ctx) from Create, Update, Delete, Read, List, Watch, Search, History, Origin, IsHealthy, PutBlob and GetBlob: initErr is still set to \"service is stopping\" in Stop, but no request path checks it any more. After Stop, or after a failed or partial Init, requests proceed against a stopped backend and a cancelled context (broadcaster, watcher). IsHealthy now returns only the diagnostics result and ignores the server state, so health checks report healthy while the server is stopping or broken. Stop also writes initErr without synchronisation (data race)."
+    },
+    {
+     "id": "Y5",
+     "text": "pkg/storage/unified/resource/server.go:300-311: The order of init steps is swapped, so search.init now runs before initWatcher. The initial index build can take a long time, and no broadcaster or watch stream exists during it. Events written to the backend while indexing is running are only picked up by search.init's own WatchWriteEvents, which starts after the build. Anything written between the ListIterator snapshot and that point is never indexed, because the stats resource version is ignored. Search.init and initWatcher also both call backend.WatchWriteEvents, so two independent consumers depend on the backend supporting multiple watchers. Nothing in the diff explains or tests the reorder."
+    },
+    {
+     "id": "Y6",
+     "text": "pkg/storage/unified/resource/server.go:924-931: History and Origin dereference s.search with no nil check. s.search is nil whenever search is not configured (opts.Search.Resources == nil, or newSearchSupport returns nil for a missing Backend). Search() checks for this and these two do not, so they panic with a nil pointer. The removed s.Init call did not guard this either, but this change is where those wrappers were reduced to bare calls."
+    },
+    {
+     "id": "Y7",
+     "text": "pkg/storage/unified/resource/search.go:184-192 (init): goroutines in the errgroup increment the shared totalBatchesIndexed and assign to the shared outer err (`_, _, err = s.build(...)`) with no synchronisation. This is a data race with initWorkers > 1, and it can return the wrong error or lose one. The shared counter feeds the span attribute. This change makes init run in the constructor path and logs from it, but the race is not fixed."
+    },
+    {
+     "id": "Y8",
+     "text": "pkg/storage/unified/resource/search.go:216: `s.search.TotalDocs()` is called right after init while the watch goroutine and handleEvent are already running and building or writing indexes. Combined with item 2, this is a crash risk. The log also reports \"duration_secs\" from end-start with Unix-second granularity, so short runs read as 0."
+    },
+    {
+     "id": "Y9",
+     "text": "pkg/storage/unified/search/bleve.go:95-105: The info log on the file-index path was removed and replaced by a TODO comment. The note that the last RV should be checked to see whether an existing on-disk index is still valid is now just a comment. bleve.New fails if the directory already exists (for example after a restart with a persisted IndexPath). Init then returns an error, which with item 3 now aborts server construction, so a restart with leftover index directories can prevent startup. In addition, resource.IndexMetrics (line 102 and 105) is dereferenced without the nil check used elsewhere (search.go:218), and will panic if metrics were not created."
+    },
+    {
+     "id": "Y10",
+     "text": "pkg/server/module_server_test.go:35-38: The integration test is skipped for postgres (\"test not working with postgres in Drone\") instead of fixing the failure. This hides a likely regression from the same change. Init now runs at construction, and the storage-server target fails on postgres in CI. It leaves the postgres path untested, and the TODO is not tracked."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "When Init() fails in NewResourceServer(), the function returns (nil, err) without calling cancel(), leaking the context created at line 229 and any goroutines spawned during partial initialization"
+    },
+    {
+     "id": "Z2",
+     "text": "The error is logged twice with identical message 'error initializing resource server' - once at line 260 (new) and once inside Init() at line 314 (existing)"
+    },
+    {
+     "id": "Z3",
+     "text": "TotalDocs() in bleve.go iterates b.cache without holding b.cacheMu.RLock(), while BuildIndex() writes to b.cache under cacheMu.Lock() - concurrent map iteration and map write is undefined behavior that can cause a fatal runtime panic"
+    },
+    {
+     "id": "Z4",
+     "text": "In searchSupport.init() when initWorkers > 1, the errgroup goroutines concurrently write to the shared err variable (line 190 uses = instead of :=) - if one goroutine sets err=someError and another sets err=nil, the error is silently lost"
+    },
+    {
+     "id": "Z5",
+     "text": "In searchSupport.init() when initWorkers > 1, totalBatchesIndexed++ (line 189) is a non-atomic increment from multiple concurrent goroutines, causing a data race"
+    }
+   ]
+  }
+ }
+]

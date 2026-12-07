@@ -1,0 +1,55 @@
+MODE: STEP
+GOAL: OAuth credential sync and app integration enhancements (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr47 (git repo, checked out at SNAPSHOT)
+BASE: bc89fe00ea84d20bedcec782f0701b9711dc8201
+SNAPSHOT: 9fde0e906897cc0f4f71793f647dd629faba3317
+SIZE: MEDIUM (494 lines, 43 files)
+DIFF: git -C <bench>/repos/pr47 diff bc89fe00ea84d20bedcec782f0701b9711dc8201 9fde0e906897cc0f4f71793f647dd629faba3317 -- <file>
+FILES:
+M	.env.example
+A	apps/web/pages/api/webhook/app-credential.ts
+D	packages/app-store/_utils/createOAuthAppCredential.ts
+D	packages/app-store/_utils/decodeOAuthState.ts
+D	packages/app-store/_utils/encodeOAuthState.ts
+A	packages/app-store/_utils/oauth/createOAuthAppCredential.ts
+A	packages/app-store/_utils/oauth/decodeOAuthState.ts
+A	packages/app-store/_utils/oauth/encodeOAuthState.ts
+A	packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts
+A	packages/app-store/_utils/oauth/refreshOAuthTokens.ts
+M	packages/app-store/googlecalendar/api/add.ts
+M	packages/app-store/googlecalendar/api/callback.ts
+M	packages/app-store/googlecalendar/lib/CalendarService.ts
+M	packages/app-store/hubspot/api/add.ts
+M	packages/app-store/hubspot/api/callback.ts
+M	packages/app-store/hubspot/lib/CalendarService.ts
+M	packages/app-store/larkcalendar/api/add.ts
+M	packages/app-store/larkcalendar/api/callback.ts
+M	packages/app-store/larkcalendar/lib/CalendarService.ts
+M	packages/app-store/office365calendar/api/add.ts
+M	packages/app-store/office365calendar/api/callback.ts
+M	packages/app-store/office365calendar/lib/CalendarService.ts
+M	packages/app-store/office365video/api/add.ts
+M	packages/app-store/office365video/api/callback.ts
+M	packages/app-store/office365video/lib/VideoApiAdapter.ts
+M	packages/app-store/salesforce/api/add.ts
+M	packages/app-store/salesforce/api/callback.ts
+M	packages/app-store/salesforce/lib/CalendarService.ts
+M	packages/app-store/stripepayment/api/callback.ts
+M	packages/app-store/tandemvideo/api/callback.ts
+M	packages/app-store/webex/api/callback.ts
+M	packages/app-store/webex/lib/VideoApiAdapter.ts
+M	packages/app-store/zoho-bigin/api/add.ts
+M	packages/app-store/zoho-bigin/api/callback.ts
+M	packages/app-store/zoho-bigin/lib/CalendarService.ts
+M	packages/app-store/zohocrm/api/_getAdd.ts
+M	packages/app-store/zohocrm/api/callback.ts
+M	packages/app-store/zohocrm/lib/CalendarService.ts
+M	packages/app-store/zoomvideo/api/add.ts
+M	packages/app-store/zoomvideo/api/callback.ts
+M	packages/app-store/zoomvideo/lib/VideoApiAdapter.ts
+M	packages/lib/constants.ts
+M	turbo.json
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

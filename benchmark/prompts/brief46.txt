@@ -1,0 +1,29 @@
+MODE: STEP
+GOAL: feat: add calendar cache status and actions (#22532) (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr46 (git repo, checked out at SNAPSHOT)
+BASE: 30a92a4d66b417f7c19dee2b343099adc6e88aa6
+SNAPSHOT: 5fd11f9faa79c4aefd39975d1b0e963e5034f793
+SIZE: MEDIUM (410 lines, 17 files)
+DIFF: git -C <bench>/repos/pr46 diff 30a92a4d66b417f7c19dee2b343099adc6e88aa6 5fd11f9faa79c4aefd39975d1b0e963e5034f793 -- <file>
+FILES:
+M	apps/web/package.json
+M	apps/web/public/static/locales/en/common.json
+M	packages/app-store/googlecalendar/lib/CalendarService.ts
+A	packages/features/apps/components/CredentialActionsDropdown.tsx
+M	packages/features/calendar-cache/calendar-cache.repository.interface.ts
+M	packages/features/calendar-cache/calendar-cache.repository.mock.ts
+M	packages/features/calendar-cache/calendar-cache.repository.ts
+M	packages/lib/getConnectedDestinationCalendars.ts
+M	packages/lib/server/repository/selectedCalendar.ts
+M	packages/lib/server/repository/user.ts
+M	packages/platform/atoms/selected-calendars/wrappers/SelectedCalendarsSettingsWebWrapper.tsx
+A	packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql
+M	packages/prisma/schema.prisma
+M	packages/trpc/server/routers/viewer/calendars/_router.tsx
+M	packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts
+A	packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts
+A	scripts/test-gcal-webhooks.sh
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

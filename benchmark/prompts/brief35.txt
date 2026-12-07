@@ -1,0 +1,16 @@
+MODE: STEP
+GOAL: feat(workflow_engine): Add in hook for producing occurrences from the stateful detector (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr35 (git repo, checked out at SNAPSHOT)
+BASE: bdd229e3f22e307fe40b30ef99e92ff3f6723da4
+SNAPSHOT: 8422030ef456e3a898415e96475b4d8ddfc7640f
+SIZE: MEDIUM (400 lines, 4 files)
+DIFF: git -C <bench>/repos/pr35 diff bdd229e3f22e307fe40b30ef99e92ff3f6723da4 8422030ef456e3a898415e96475b4d8ddfc7640f -- <file>
+FILES:
+M	src/sentry/incidents/grouptype.py
+M	src/sentry/workflow_engine/models/detector.py
+M	src/sentry/workflow_engine/processors/detector.py
+M	tests/sentry/workflow_engine/processors/test_detector.py
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

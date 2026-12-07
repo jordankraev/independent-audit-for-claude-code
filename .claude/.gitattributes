@@ -1,0 +1,3 @@
+# Written by /audit (audit-for-claude-code): merging branches keeps both sides' audit lines.
+audit-log.md merge=union
+audit-findings.md merge=union

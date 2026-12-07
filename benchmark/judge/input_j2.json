@@ -1,0 +1,642 @@
+[
+ {
+  "pr": 25,
+  "title": "Advanced SQL Analytics Framework",
+  "golden": [
+   {
+    "id": "g25_0",
+    "comment": "The enableSqlExpressions function has flawed logic that always returns false, effectively disabling SQL expressions unconditionally:"
+   },
+   {
+    "id": "g25_1",
+    "comment": "The DB methods NewInMemoryDB().RunCommands, DB.QueryFramesInto, and DB.TablesList in pkg/expr/sql/db.go return hardcoded 'not implemented' errors after removing the go-duck dependency."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "The enableSqlExpressions security check only guards the ReadQuery code path used when FlagExpressionParser is enabled, but in default configuration buildCMDNode calls UnmarshalSQLCommand directly for TypeSQL, completely bypassing this check - the security gate should be added to the TypeSQL case in buildCMDNode or within UnmarshalSQLCommand"
+    },
+    {
+     "id": "W2",
+     "text": "The enableSqlExpressions function always returns false in both branches, making the feature flag check and negation dead code - the function body should be simplified to just return false to avoid confusing future maintainers who might misinterpret the inverted flag logic"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "pkg/expr/reader.go:194 - enableSqlExpressions always returns false. The `if enabled { return false }` branch and the fall-through `return false` give the same result. Every SQL expression is therefore rejected in ReadQuery with \"sqlExpressions is not implemented\", whether or not the sqlExpressions feature flag is on. The flag check does nothing, and the \"Advanced SQL Analytics Framework\" cannot be used at all. The intended result was presumably `return h.features.IsEnabledGlobally(FlagSqlExpressions)`."
+    },
+    {
+     "id": "X2",
+     "text": "pkg/expr/reader.go:195 - The flag is negated: `enabled := !IsEnabledGlobally(...)`. The variable is true when the feature is disabled, which is the reverse of what the name says. The function then returns false when it is true. The logic is inverted and confusing, and it hides the fact that the result is hard-coded to false."
+    },
+    {
+     "id": "X3",
+     "text": "pkg/expr/reader.go:131 - The error text \"sqlExpressions is not implemented\" is returned even when the feature flag is enabled. This misleads operators and users, who cannot tell a disabled flag from missing code. The flag-off case should say the feature is disabled. A hard-coded rejection should not be hidden behind a flag."
+    },
+    {
+     "id": "X4",
+     "text": "pkg/expr/sql/db.go:13 - TablesList, RunCommands and QueryFramesInto are all stubs that return \"not implemented\". The previous implementation was DuckDB through go-duck. No replacement engine was added. Any code path that reaches them (SQLCommand.Execute, sql.TablesList, NewSQLCommand) fails at runtime."
+    },
+    {
+     "id": "X5",
+     "text": "pkg/expr/sql/parser.go:23 - TablesList now calls the stub DB, and RunCommands always errors. NewSQLCommand parses the query with TablesList, so every SQL expression fails at construction with \"error serializing sql: not implemented\". The parser's `json_serialize_sql` logic is unreachable, and its tests, if any, can no longer pass."
+    },
+    {
+     "id": "X6",
+     "text": "pkg/expr/sql/parser.go:24-25 - This is existing injection-prone code that the change keeps. rawSQL is interpolated into `SELECT json_serialize_sql('%s')` with only single-quote doubling. This is fragile, and the doubling is not a complete defence against crafted input such as backslash or comment sequences. It is worth fixing when the real engine is wired in, since user SQL goes straight into a command string."
+    },
+    {
+     "id": "X7",
+     "text": "pkg/expr/sql_command.go:96 - Execute calls the stub QueryFramesInto, which always returns an error. The error is logged at Error level for every execution and returned as rsp.Error. If the reader gate is ever fixed, every query will fail here. The two layers (reader gate and stub engine) are inconsistent and untested together."
+    },
+    {
+     "id": "X8",
+     "text": "go.mod:144 - The go-duck dependency and its indirect dependencies (overflow, thrift, asmfmt, asm2plan9s, c2goasm, go-which, orderedmap) were removed from go.mod. go.sum and go.work.sum were changed to match. This silently drops the DuckDB capability the feature relied on. It is a large, unannounced functional regression, and no replacement engine is added. If other workspace modules still need those modules, the go.work.sum edits may break builds or `go mod verify`."
+    },
+    {
+     "id": "X9",
+     "text": "pkg/expr/sql/db.go:1 - The new file has no tests and no doc comments. The exported DB type has an empty struct and a misleading constructor name (NewInMemoryDB) that gives no hint it is a stub. Nothing in the change tests the SQL path or the flag gating, so the always-false bug (item 1) went unnoticed."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[broken-flow] pkg/expr/reader.go:194-199 \u2014 `enableSqlExpressions` returns false on every path. `enabled := !IsEnabledGlobally(...)` is inverted (true when the flag is OFF), and both the `if enabled` branch and the fall-through return false. Scenario: an admin turns on the `sqlExpressions` feature toggle and posts a `type: \"sql\"` query. `ReadQuery` (reader.go:129-132) returns \"sqlExpressions is not implemented\" and the query is rejected. The flag cannot enable the feature. Before this change (BASE reader.go:128) the SQL case had no gate, so this also turns a previously reachable path into a hard error. Fix: `return h.features.IsEnabledGlobally(featuremgmt.FlagSqlExpressions)`, and only after the engine is really implemented."
+    },
+    {
+     "id": "Y2",
+     "text": "[missing-feature] pkg/expr/sql/db.go:12-26 \u2014 Every `DB` method is a stub. `TablesList` and `RunCommands` return nil or \"\" with \"not implemented\", and `QueryFramesInto` returns \"not implemented\". The real go-duck engine was deleted from go.mod, go.sum, parser.go and sql_command.go and nothing replaces it. Scenario: `sql.TablesList` (parser.go:22-27) calls `RunCommands`, which always fails. `NewSQLCommand` (sql_command.go:25-35) therefore always returns a \"sql-invalid-sql\" BadRequest, so no SQL command can be built. If the reader gate were fixed, `Execute` (sql_command.go:100) would still return \"not implemented\" for every query. The framework named in the GOAL does not exist after this change. Fix: implement the engine, or keep go-duck until a real replacement lands."
+    },
+    {
+     "id": "Y3",
+     "text": "[config] go.mod, go.sum, go.work.sum \u2014 The change deletes go-duck and 7 indirect requirements, and go.sum also loses `araddon/dateparse` and `gotest.tools/v3 v3.5.1`, which the change does not explain. It also moves entries into go.work.sum. I could not run `go mod tidy` or a build. Scenario: if another module in the go.work workspace still needs one of the removed sums, `go build` or `go mod verify` fails with \"missing go.sum entry\". Fix: run `go mod tidy` and `go work sync`, and check the workspace builds."
+    },
+    {
+     "id": "Y4",
+     "text": "pkg/expr/reader.go:195-198 \u2014 The `enabled` variable name says the opposite of what it holds (it is true when the feature is disabled), and the `if` is dead because both paths return false."
+    },
+    {
+     "id": "Y5",
+     "text": "pkg/expr/sql/parser.go:23 \u2014 The local variable is still named `duckDB` although it is no longer DuckDB."
+    },
+    {
+     "id": "Y6",
+     "text": "pkg/expr/sql/db.go:8-9 \u2014 The empty `DB` struct and the ignored arguments in the stub methods are leftover scaffolding with no doc comment saying they are placeholders."
+    },
+    {
+     "id": "Y7",
+     "text": "pkg/expr/sql_command.go:121 (as of SNAPSHOT) \u2014 Pre-existing, outside the diff, but now more visible: `Execute` sets `rsp.Values` to `NoData` when `frame.Rows() == 0` and then overwrites it with `TableData` unconditionally. Not reported as a finding because it is not in this change."
+    },
+    {
+     "id": "Y8",
+     "text": "[other] pkg/expr/sql/parser.go:22-27 \u2014 `TablesList` still builds a `json_serialize_sql(...)` DuckDB command and parses its JSON AST. That only makes sense for a DuckDB-backed engine, but it now runs against a stub, so the function can never succeed. The 5 TestParse* tests in parser_test.go and TestNewCommand in sql_command_test.go are all `t.Skip()`'d, so nothing tests this and the break goes unnoticed. Fix: drop the skips only once a real engine exists, so the tests can fail."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "pkg/expr/reader.go:194-199 - `enableSqlExpressions` is broken. It computes `enabled := !IsEnabledGlobally(FlagSqlExpressions)`, which is inverted, and then returns false on both paths. It always returns false, so the `sqlExpressions` toggle does nothing. The check at reader.go:129-132 therefore rejects every SQL expression with \"sqlExpressions is not implemented\", even when the feature flag is on."
+    },
+    {
+     "id": "Z2",
+     "text": "pkg/expr/reader.go:129 - `ReadQuery` now rejects every `QueryTypeSQL` query, so the new-style query path (pkg/registry/apis/query) can never create a SQL command. `NewSQLCommand` at reader.go:137 is now unreachable from here. The request \"Advanced SQL Analytics Framework\" is not delivered."
+    },
+    {
+     "id": "Z3",
+     "text": "pkg/expr/sql/db.go:14-24 - `TablesList`, `RunCommands` and `QueryFramesInto` are stubs that return \"not implemented\". No SQL or DuckDB engine replaces the removed go-duck dependency, so no SQL analytics is implemented. `sql.TablesList` (parser.go:22) always fails with \"error serializing sql: not implemented\". `NewSQLCommand` (sql_command.go:30) then returns a \"sql-invalid-sql\" bad request for any non-empty query."
+    },
+    {
+     "id": "Z4",
+     "text": "pkg/expr/sql_command.go:96-100 - `SQLCommand.Execute` calls the stub `QueryFramesInto`, which always errors, so execution always fails and logs \"Failed to query frames\". This path is still reachable through the legacy `UnmarshalSQLCommand` / `TypeSQL` route in nodes.go:159-160, which has no feature-flag gate. Users get a confusing runtime error instead of a clear \"feature unavailable\" message, and the two entry points behave inconsistently."
+    },
+    {
+     "id": "Z5",
+     "text": "go.mod:145 (and go.sum, go.work.sum) - The go-duck dependency and its transitive dependencies (thrift, overflow, asmfmt, go-which, orderedmap and others) were deleted. This removes the real implementation instead of adding a framework. go.work.sum also changes unrelated entries (azblob, go-replayers removed; others re-added). That is unrelated churn that can break workspace builds and `go mod verify`. The go.sum edits look hand-made, for example `gotest.tools/v3 v3.5.1 h1:` and `araddon/dateparse` removed. `go mod tidy` should be re-run and checked."
+    },
+    {
+     "id": "Z6",
+     "text": "pkg/expr/sql/parser_test.go:11 (and every test in this file), pkg/expr/sql_command_test.go:9 - The tests are all `t.Skip()`, so no behaviour of the new code is verified. Nothing tests the stub DB, the gating logic, or `enableSqlExpressions`, which is how the always-false bug in item 1 went unnoticed. No tests were added for the change."
+    },
+    {
+     "id": "Z7",
+     "text": "pkg/expr/sql/db.go:9-10 - `DB` is an empty struct with a constructor named `NewInMemoryDB` that returns a non-functional object. The name suggests an in-memory database that does not exist. There are no doc comments and no TODO, so a reader cannot tell this is a placeholder."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 26,
+  "title": "Add rolling-updates feature flag and compatibility framework",
+  "golden": [
+   {
+    "id": "g26_0",
+    "comment": "Incorrect method call for exit codes. The picocli.exit() method calls System.exit() directly, which is problematic:"
+   },
+   {
+    "id": "g26_1",
+    "comment": "Need to add changelog/release notes documenting the exit code change and migration guidance"
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:31-35 - `RECREATE_UPGRADE_EXIT_CODE` is changed from 4 to 3, and the new `FEATURE_DISABLED` takes the value 4, the code \"recreate\" used to have. Any pipeline or script written against the previous behaviour (4 = recreate needed) now sees 4 mean \"feature disabled\", and the real recreate case now returns 3. The two meanings are swapped with no compatibility note or upgrade-guide entry. `FEATURE_DISABLED` is also an error condition, but it sits in the interface that holds compatibility-result codes."
+    },
+    {
+     "id": "W2",
+     "text": "docs/guides/server/update-compatibility.adoc:131-133 - Exit code 4 is documented as \"Rolling Upgrade is not possible. The feature `rolling-updates` is disabled.\" That is misleading. Nothing was checked, so the exit code says nothing about whether a rolling upgrade is possible. The same guide tells automation to rely only on the exit code of `check`. A script that treats every non-zero code as \"do a recreate\" will quietly fall back to a recreate upgrade, causing downtime, just because the feature flag is missing."
+    },
+    {
+     "id": "W3",
+     "text": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/cli/command/UpdateCompatibilityCheck.java:46-50 (same in UpdateCompatibilityMetadata.java:46-50) - The feature gate is copy-pasted into both subcommands instead of living once in `AbstractUpdatesCommand`, so a future subcommand can easily skip it. The gate also runs before `validateConfig()`, so with the feature off a user who passed bad arguments only learns that after enabling the feature. `AbstractUpdatesCommand.java:83-85` prints \"Unable to use this command. The preview feature 'rolling-updates' is not enabled.\" without saying how to enable it (`--features=rolling-updates`, a build-time option)."
+    },
+    {
+     "id": "W4",
+     "text": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:44-50 - `testFeatureNotEnabled` only covers the `metadata` subcommand and asserts only the error text. It does not check exit code 4 and does not cover `check` at all. In test launch mode `Picocli.exit()` does not call `System.exit`, so the new exit-code path is untested everywhere. The new `FEATURE_DISABLED` code and the 4-to-3 change are never asserted (`testCompatible` only checks exit code 0)."
+    },
+    {
+     "id": "W5",
+     "text": "docs/guides/operator/advanced-configuration.adoc:446-450 - The CAUTION says that without `rolling-updates` \"the Keycloak Operator will fail\". Nothing in the operator code checks the feature. `UpgradeLogicFactory` / `UpdateSpec` never look at `FeatureSpec`, and the operator has no call to `update-compatibility`. The statement is not backed by any change in this PR. The YAML example (lines ~472-481) also puts `rolling-updates` in `spec.features.enabled` for a `Recreate|<not set>` strategy, which implies the feature is needed for the default, non-rolling path."
+    },
+    {
+     "id": "W6",
+     "text": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:105-116 - `createInitialDeployment` returns early for a `null` strategy, so the default case never enables `rolling-updates`. The docs and the Dockerfile say the feature must be enabled, yet `testCacheMaxCount` with `null` still expects `eventuallyRollingUpgradeStatus`. The test only works because the custom image is built with the feature, so the CR-level enabling is not really exercised for the default case. `setEnabledFeatures(List.of(...))` also overwrites any features already set on the test deployment instead of adding to them. The edit also moved `setUpdateSpec` ahead of the feature setup and dropped the `UnsupportedSpec` init without explanation."
+    },
+    {
+     "id": "W7",
+     "text": "docs/guides/templates/kc.adoc:53 - The `updatecompatibility` macro now always appends `--features=rolling-updates` to every documented command. `features` is a build-time option. On an already-built (optimized) image, passing it at runtime to `update-compatibility` can conflict with or trigger a rebuild of the persisted build configuration. Because the flag is hard-wired into the template, it also cannot be removed once the feature leaves preview, and the example commands do not show that the same feature must be enabled consistently on the old and new deployments."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "docs/guides/operator/advanced-configuration.adoc:448 - The new CAUTION says the Operator \"will fail\" unless `rolling-updates` is enabled, and the example CR now enables the feature. No Operator code was changed to check or enforce the feature (UpgradeLogicFactory and the deployment resource never look at it). The Operator never runs `update-compatibility`, so nothing makes it fail. The docs promise behaviour that does not exist, and users who skip the feature get no error."
+    },
+    {
+     "id": "X2",
+     "text": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:105 - The `updateStrategy == null` early return happens before the feature is added, so the null-strategy case runs without `rolling-updates` in the CR. The feature is also only baked into the image through operator/scripts/Dockerfile-custom-image:5. `setEnabledFeatures(List.of(...))` at line 115 overwrites any features already set on the CR instead of adding to them. The replaced `UnsupportedSpec` block was a no-op, so that removal is harmless."
+    },
+    {
+     "id": "X3",
+     "text": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:48 - `testFeatureNotEnabled` launches only the `metadata` subcommand, so the `check` subcommand's new guard has no test. It also only checks the error text and never checks the new exit code 4 (`CompatibilityResult.FEATURE_DISABLED`). Nothing tests that the guard exits before `validateConfig()` runs, for example `check` without `--file`."
+    },
+    {
+     "id": "X4",
+     "text": "quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:34 - `RECREATE_UPGRADE_EXIT_CODE` changes from 4 to 3. Any pipeline that relied on the old value 4 for \"recreate needed\" now reads 4 as \"feature disabled\", and the meaning of 4 flips silently. No test asserts the exit code 3 or the new 4. The change is only noted in the docs table, with no upgrade or migration note."
+    },
+    {
+     "id": "X5",
+     "text": "operator/scripts/Dockerfile-custom-image:5 - `--features=rolling-updates` is baked into the shared custom test image for every Operator test, not just the upgrade tests. This hides any test that should run with the feature disabled, and it makes the image's build-time features differ from CRs that do not enable it."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "Breaking exit code change: RECREATE_UPGRADE_EXIT_CODE moved from 4 to 3, which could break existing scripts consuming these codes"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "[other] quarkus/runtime/src/main/java/org/keycloak/quarkus/runtime/compatibility/CompatibilityResult.java:31-35 \u2014 RECREATE_UPGRADE_EXIT_CODE changes from 4 to 3, and 4 is reused for FEATURE_DISABLED. Scenario: a pipeline written against the previous behaviour treats exit 4 as \"recreate required\". After this change, exit 4 on a server without the feature means \"feature disabled\", and the real recreate result is 3. A script that only tests for 4 would then read a disabled feature as a recreate, and would miss a real recreate. The docs table (update-compatibility.adoc:~124-134) already listed 3 for recreate, so the change matches the docs. It is still an incompatible change to a published exit code and nothing in the change flags it. Fix: say so in the release notes or upgrade guide, or keep 4 for recreate and use a new code for FEATURE_DISABLED."
+    },
+    {
+     "id": "Z2",
+     "text": "docs/guides/operator/advanced-configuration.adoc:446-450 \u2014 The CAUTION says that without the `rolling-updates` feature \"the Operator will fail\". In this snapshot nothing in operator/src/main references the feature or calls update-compatibility. UpgradeLogicFactory.create only handles RECREATE or an empty strategy. The sentence describes behaviour the code does not have. Reword it, or add the check."
+    },
+    {
+     "id": "Z3",
+     "text": "operator/src/test/java/org/keycloak/operator/testsuite/integration/UpgradeTest.java:103-115 \u2014 createInitialDeployment returns early when updateStrategy == null, so the CR for the null-strategy runs does not enable `rolling-updates`. The feature is only enabled when a strategy is set. This works today because the operator does not read the feature, and the custom image is built with `--features=rolling-updates` (Dockerfile-custom-image). The two parameterized cases still run with different feature configuration. If the operator later enforces the flag, the null case breaks."
+    },
+    {
+     "id": "Z4",
+     "text": "operator/scripts/Dockerfile-custom-image:5 and UpgradeTest.java:115 \u2014 The feature is enabled both at build time (image) and in the CR (`--features` at start). Features is a build-time option, so a start command that is not optimized and lists a different set of features triggers a re-augmentation at pod start. This is not wrong, but it adds start-up cost in the tests. Confirm that enabling it in both places is intended."
+    },
+    {
+     "id": "Z5",
+     "text": "quarkus/tests/integration/src/test/java/org/keycloak/it/cli/dist/UpdateCommandDistTest.java:46-50 \u2014 testFeatureNotEnabled checks only the error text and cannot check the new exit code 4, because picocli.exit is a no-op in test launch mode (Picocli.java:203-207). FEATURE_DISABLED is therefore never asserted by any test."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 27,
+  "title": "Implement recovery key support for user storage providers",
+  "golden": [
+   {
+    "id": "g27_0",
+    "comment": "Unsafe raw List deserialization without type safety. Calling Optional.get() directly on the Optional returned by RecoveryAuthnCodesUtils.getCredential(user) without checking isPresent() can lead to a NoSuchElementException if the Optional is empty."
+   },
+   {
+    "id": "g27_1",
+    "comment": "After creating the RecoveryAuthnCodesCredentialModel, consider setting its id from the stored credential (e.g., myUser.recoveryCodes.getId()); otherwise getId() will be null and downstream removal by id (e.g., removeStoredCredentialById in the authenticator flow) may not work."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:123 - The user storage receives the raw recovery codes as a plaintext JSON list in the challenge response. The local path stores only hashed codes. Every user storage provider is therefore handed cleartext second-factor secrets, and the reference implementation stores them unhashed. The credential's generatedAt time and user label are also dropped on this path, because only the code list is passed."
+    },
+    {
+     "id": "W2",
+     "text": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:125 - When the user storage accepts the codes, the local RecoveryAuthnCodesCredentialProvider.createCredential is skipped. That method is what deletes an existing local recovery-codes credential. Any old local credential (for example, one created before the storage supported this type) stays in place, and UserCredentialManager.isValid still falls back to the local validator. After the user regenerates codes, the old codes still log them in."
+    },
+    {
+     "id": "W3",
+     "text": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:86 - The authenticator now also uses credentials that come from the user storage. When all codes are used it still calls removeStoredCredentialById(id), which only touches Keycloak's local or federated credential store and never the user storage. For credentials built like the test provider's (createFromValues), the id is null. A spent federated credential is never removed. The authenticator also assumes the storage marks codes as used, a contract that is not defined or enforced anywhere."
+    },
+    {
+     "id": "W4",
+     "text": "services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java:19 - credentialModelOpt.get() is called without checking. configuredFor() uses isConfiguredFor, which trusts a user storage's CredentialInputValidator. getCredential() only sees credentials exposed through CredentialInputUpdater.getCredentials, which returns an empty stream by default. So a storage that validates recovery codes but does not expose them makes the login page throw NoSuchElementException (HTTP 500). The same happens if the storage returns a CredentialModel that is not in Keycloak's internal RecoveryAuthnCodes JSON format: createFromCredentialModel throws."
+    },
+    {
+     "id": "W5",
+     "text": "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java:58 - getCredential prefers the federated credential, but validation checks the storage first and then the local store. If a user has both, the code number shown on the form (taken from one credential) can belong to a different credential than the one that accepts the input. The prompt is then wrong, or a stale local credential's code is accepted (see item 2)."
+    },
+    {
+     "id": "W6",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:340 - isValid accepts any of the stored codes (anyMatch) and never removes the used code. Recovery codes become unlimited-use passwords instead of one-time codes, and the numbered code the form asks for is ignored. The comparison is also against plaintext codes held in memory. The new test never checks that a used code is rejected, so this goes unnoticed."
+    },
+    {
+     "id": "W7",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:237 - getCredentials rebuilds the model with createFromValues. That discards the stored credential id, so the id is null, and the user label is always null. Because the codes are never consumed, the model always reports all codes remaining and always prompts for code #1. With a null id, the account console cannot delete the credential: CredentialDeleteHelper matches federated credentials by id."
+    },
+    {
+     "id": "W8",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:232 - getMyUser(user) is dereferenced without a null check (myUser.recoveryCodes). Every other method in the class checks for null. getCredentials is now reached through getFederatedCredentialsStream (account REST credential listing, the login bean, the authenticator), so a user missing from the map causes an NPE."
+    },
+    {
+     "id": "W9",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:217 - disableCredentialType and getDisableableCredentialTypesStream were not extended for recovery-authn-codes. Recovery codes stored in the user storage can never be removed or disabled, either through the admin REST API or the account console. Deleting the credential calls disableCredentialType, which only logs \"Unsupported\"."
+    },
+    {
+     "id": "W10",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:59 - This provider is documented as Keycloak 4.8.3 code that must keep working unchanged, to test backwards compatibility. The change adds modern APIs (getCredentials override, RecoveryAuthnCodesCredentialModel, KeycloakModelUtils ids on OTP), which defeats that purpose. getCredentials now also returns the OTP credential with a real id. As a result, testOTPSetupAndRemoveThroughAccountMgmtAndLogin no longer exercises the legacy \"otp-id\" placeholder delete path (issue 19575) it was written to cover."
+    },
+    {
+     "id": "W11",
+     "text": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:241 - The new test covers only the happy path: one login with the first code. It does not check that a used code is rejected, that a wrong code fails, or that the credential can be removed, so it misses items 6, 7 and 9. It also reuses the \"otp1\" user name, and the return value of testAppHelper.logout() is not asserted. The flow helper adds a pointless 0 ms \"delayed-authenticator\" with a misspelled alias, \"delayed-suthenticator-config\" (line 135)."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[auth-check] server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:125-130 \u2014 when the user storage accepts the new codes, any recovery-codes credential already in Keycloak's own store is left in place. (The local path removes it in RecoveryAuthnCodesCredentialProvider.java:39-40.) Scenario: a federated user set up recovery codes before the provider supported them, so they sit in Keycloak's store. The user then regenerates codes, for example because the old sheet leaked, and the new codes go to the user storage. UserCredentialManager.isValid (UserCredentialManager.java:66-77) tries the storage first, then falls through to RecoveryAuthnCodesCredentialProvider.isValid, which still accepts the old stored codes. The leaked codes keep working, and the account console lists two recovery-codes credentials. Fix: when userStorageCreated is true, delete any recovery-codes credential in Keycloak's store (getStoredCredentialsByTypeStream(TYPE) \u2192 removeStoredCredentialById)."
+    },
+    {
+     "id": "X2",
+     "text": "[error-handling] services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-88 \u2014 the credential can now come from the user storage (RecoveryAuthnCodesUtils.getCredential), but the clean-up for used-up codes still calls removeStoredCredentialById. That call only acts on Keycloak's own store (UserCredentialManager.java:114-116). Scenario: a storage provider returns a used-up credential. If it has no id, as models built with createFromValues don't (RecoveryAuthnCodesCredentialModel.java:58-85; the test provider returns these), em.find(..., null) in JpaUserFederatedStorageProvider.java:602 throws IllegalArgumentException, and the login fails with a server error right after a valid code. If it has an id, nothing is deleted in the storage and the used-up credential stays there. Fix: remove from Keycloak's store only when the credential came from it; for a storage credential, call credentialManager().disableCredentialType(TYPE) or leave the clean-up to the provider."
+    },
+    {
+     "id": "X3",
+     "text": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:76-85 \u2014 unrelated re-indent of getConfigurableAuthenticatorFactory."
+    },
+    {
+     "id": "X4",
+     "text": "server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java:54 \u2014 javadoc typo \"a optional  credential model\"."
+    },
+    {
+     "id": "X5",
+     "text": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:135 \u2014 config alias typo \"delayed-suthenticator-config\"."
+    },
+    {
+     "id": "X6",
+     "text": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:123,134 \u2014 the `delay` parameter is always 0, so the delayed-authenticator step does nothing. It is leftover from copying RecoveryAuthnCodesAuthenticatorTest."
+    },
+    {
+     "id": "X7",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:61,95 \u2014 unrelated reformatting: javadoc `<p>` and createUser spacing. The same goes for the test's delete-call indent (BackwardsCompatibilityUserStorageTest.java:328) and the TypeReference line split (~466)."
+    },
+    {
+     "id": "X8",
+     "text": "[auth-check] testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:326-340 \u2014 the reference storage implementation accepts any of the 12 codes and never consumes the one used. getCredentials (lines 237-241) rebuilds the full list every time, so the login page always asks for code #1, yet any code passes. Scenario: a code used once stays valid forever, so for storage users recovery codes act as reusable passwords. The new test logs in only once, so it can't detect this. The core passes only the raw code (UserCredentialModel.buildFromBackupAuthnCode), so the provider can't tell which number was asked for. Fix: in the fixture, accept only the next code and remove it on success. In testRecoveryKeysSetupAndLogin, log in a second time and assert code #2 is asked for and code #1 is rejected."
+    },
+    {
+     "id": "X9",
+     "text": "[broken-flow] testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:237-242 \u2014 the recovery-codes credential that getCredentials returns has no id (createFromValues sets none). disableCredentialType (217-224) and getDisableableCredentialTypesStream (255-264) also ignore the recovery-codes type. Scenario: a storage user removes recovery codes in the account console. The request is DELETE /account/credentials/null, CredentialDeleteHelper.removeCredential (CredentialDeleteHelper.java:62-80) finds no match and returns 404. An admin \"disable credential type\" call does nothing either. Fix: copy the id from myUser.recoveryCodes onto the returned model, and clear recoveryCodes in disableCredentialType and list it in getDisableableCredentialTypesStream."
+    },
+    {
+     "id": "X10",
+     "text": "[error-handling] testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:232-235 \u2014 getCredentials dereferences getMyUser(user) without a null check. The sibling methods do check (isConfiguredFor:270-271, getDisableableCredentialTypesStream:258-259). Scenario: a user linked to this provider is missing from the in-memory users map. The account credentials REST endpoint, the admin credential list and the recovery-code login page (via RecoveryAuthnCodesUtils.getCredential) then throw a NullPointerException, because they all now call this method. Fix: return Stream.empty() when myUser is null."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "Recovery codes in BackwardsCompatibilityUserStorage.isValid() are never consumed after use, allowing infinite reuse of the same recovery code"
+    },
+    {
+     "id": "Y2",
+     "text": "Recovery codes validation in BackwardsCompatibilityUserStorage.isValid() accepts any matching code rather than only the next sequential one, violating the security contract"
+    },
+    {
+     "id": "Y3",
+     "text": "RecoveryAuthnCodesFormAuthenticator.isRecoveryAuthnCodeInputValid() calls removeStoredCredentialById() which targets local storage, not federated storage, so cleanup would fail for federated credentials"
+    },
+    {
+     "id": "Y4",
+     "text": "In getCredentials(), recovery codes credential is reconstructed via createFromValues() which does not set an ID on the model, so the original ID is lost making federated recovery codes undeletable via admin/account API"
+    },
+    {
+     "id": "Y5",
+     "text": "disableCredentialType() does not handle recovery codes credential type, preventing credential deletion for federated users"
+    },
+    {
+     "id": "Y6",
+     "text": "getDisableableCredentialTypesStream() does not handle recovery codes credential type, preventing credential disabling for federated users"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:340 - Storage-side validation of recovery codes accepts ANY of the stored codes (`anyMatch`) and never removes the used one. Recovery codes stored in user storage therefore stop being single-use: the same code can be replayed on every login, the code number asked for is ignored, and the login page always asks for code #1 (RecoveryAuthnCodeInputLoginBean takes the first code of the model that getCredentials rebuilds from all codes every time). The core change gives the storage no way to consume a code or learn which code number is expected, and nothing on the Keycloak side consumes it either, so this is the reference behaviour the PR ships."
+    },
+    {
+     "id": "Z2",
+     "text": "services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java:80-91 - The authenticator now reads the credential from user storage, but its cleanup still assumes a Keycloak-stored credential. A storage-backed model is rebuilt from the full code list, so `allCodesUsed()` is never true and CONFIGURE_RECOVERY_AUTHN_CODES is never re-triggered. Even if a storage did report that all codes are used, `removeStoredCredentialById(id)` runs against Keycloak's local/federated DB store with a storage-side (here null) id. That deletes nothing in the user storage; it should go through the storage, e.g. `disableCredentialType`."
+    },
+    {
+     "id": "Z3",
+     "text": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:125-129 - When the codes are saved in user storage (`updateCredential` returns true), any recovery-codes credential already stored in Keycloak's DB for that federated user is left in place. The local path's `createCredential` deletes the old one; this path does not. UserCredentialManager.isValid moves on to the local RecoveryAuthnCodesCredentialProvider when the storage rejects a code, so codes from the old, supposedly replaced set still log the user in after regeneration."
+    },
+    {
+     "id": "Z4",
+     "text": "server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java:123 - Only the raw code list is sent to the user storage (`new UserCredentialModel(\"\", type, json)`). The user label and the generatedAt timestamp from `credentialModel` are dropped, so a storage cannot keep them. The test storage's getCredentials therefore always reports a null user label and a created date of \"time stored\" rather than generation time. Raw codes are also sent and stored in plaintext."
+    },
+    {
+     "id": "Z5",
+     "text": "testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java:237 - getCredentials returns a model built by `createFromValues`, which sets no id; the id generated at line 195 is thrown away. Account REST and admin credential listings therefore show the storage recovery-codes credential with id null. Deleting it from the account console then fails: CredentialDeleteHelper cannot match it by id and answers 404. On top of that, disableCredentialType (line 217) and getDisableableCredentialTypesStream (line 255) do not handle recovery-authn-codes, so neither the user nor an admin can remove or disable recovery codes held in user storage."
+    },
+    {
+     "id": "Z6",
+     "text": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java:241 - The new test covers only one successful login with code #1. Nothing checks that a used code is rejected on a second login, that a wrong code fails, that regenerating codes invalidates the old ones, or that the credential can be listed and removed through account REST. That is why problems 1, 3 and 5 go undetected."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 28,
+  "title": "GitHub OAuth Security Enhancement",
+  "golden": [
+   {
+    "id": "g28_0",
+    "comment": "Null reference if github_authenticated_user state is missing"
+   },
+   {
+    "id": "g28_1",
+    "comment": "OAuth state uses pipeline.signature (static) instead of a per-request random value"
+   },
+   {
+    "id": "g28_2",
+    "comment": "The code attempts to access integration.metadata[sender][login] without checking for the existence of the sender key. This causes a KeyError for integrations where the sender metadata was not set during creation"
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "integration.metadata[\"sender\"][\"login\"] at line 503 will raise a KeyError for pre-existing integrations that lack the sender key in their metadata, since build_integration only adds sender conditionally and other code paths already guard against this"
+    },
+    {
+     "id": "W2",
+     "text": "OAuthLoginView.dispatch() accepts installation_id from GET params unconditionally at lines 397-399, even during the OAuth callback phase, allowing an attacker to craft a callback URL containing their own installation_id, code, and the predictable state value to overwrite both sides of the sender comparison and bypass sender verification"
+    },
+    {
+     "id": "W3",
+     "text": "The token exchange request at lines 427-431 is missing redirect_uri, but the authorize URL at line 408 explicitly includes it, violating RFC 6749 Section 4.1.3 which requires redirect_uri to be included in the token exchange request with an identical value if it was included in the authorization request"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "src/sentry/integrations/github/integration.py:503 - The new user check reads `integration.metadata[\"sender\"][\"login\"]` directly, but \"sender\" is often missing from the metadata. Only the installation webhook adds it (webhook.py:204). `build_integration` adds it only when `state[\"sender\"]` is set (integration.py:376), and the Sentry-side pipeline never binds that. When the pipeline finishes, `ensure_integration` replaces the metadata with the version that has no \"sender\". So every integration installed through Sentry, and every integration that already existed, has no \"sender\" key (test_basic_flow even checks this). Take a common case: an org removes the GitHub integration in Sentry, which deletes the OrganizationIntegration but keeps the Integration, and then reinstalls it. That reinstall reaches this line and fails with a KeyError, giving a 500 instead of a clean error or a successful install. No test covers this path, because every reinstall test deletes the Integration row first."
+    },
+    {
+     "id": "X2",
+     "text": "src/sentry/integrations/github/integration.py:402 - The OAuth `state` is set to `pipeline.signature`. That value is an md5 of the pipeline view class paths (pipeline/base.py:132-133), so it is the same constant for every user and every session (the tests hard-code 9cae5e88803f35ed7970fc131e6e65d3). It is not a secret, per-request nonce, so the check `request.GET.get(\"state\") != pipeline.signature` at line 415 gives no CSRF protection. Anyone can build a valid callback URL with their own `code` and push their own GitHub identity into a victim's install pipeline. A random value bound to the pipeline state (as OAuth2LoginView does with uuid4) is needed."
+    },
+    {
+     "id": "X3",
+     "text": "src/sentry/integrations/github/integration.py:481 - If no Integration row exists yet for the `installation_id` (for example, the installation webhook was delayed or failed, or the Integration was deleted in Sentry while the app stays installed on GitHub), the view calls `pipeline.next_step()` with no check that the authenticated GitHub user installed it. The ownership check runs only when the Integration row already exists. A user with any Sentry org can still pass someone else's `installation_id` and link that GitHub installation, so the hijack this change is meant to stop is still possible in this window."
+    },
+    {
+     "id": "X4",
+     "text": "src/sentry/integrations/github/integration.py:434 - `get_user_info()` calls `resp.raise_for_status()` (identity/github/provider.py:16), and nothing here catches it. A revoked or bad token, a GitHub 401/403/5xx, or a network error therefore throws out of the view as a 500 instead of showing the \"Invalid installation request.\" page. The token exchange just above handles errors this way, but this call does not."
+    },
+    {
+     "id": "X5",
+     "text": "tests/sentry/integrations/github/test_integration.py:379 - `test_installation_not_found` was rewritten to send a wrong `state` (ddd023d8..., line 392) and now only checks the state-mismatch error (\"Invalid installation request.\"). It no longer reaches `build_integration`, so the 404 path (\"The GitHub installation could not be found.\") it was named for and used to cover has no test left, even though the stubbed 404 at its top is still there."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[broken-flow] src/sentry/integrations/github/integration.py:503 \u2014 `integration.metadata[\"sender\"][\"login\"]` assumes every existing Integration has a `sender` key, but only the installation webhook sets it (webhook.py:204, integration.py:376-377). The pipeline's own finish step rewrites metadata without it: `_finish_pipeline` -> `ensure_integration` (integrations/pipeline.py:38-42) calls `integration.update(metadata=...)` with build_integration output, and pipeline state never holds `sender`. Integrations installed before this change have no `sender` either. Scenario: an org removes the GitHub integration in Sentry (details.py:86-91 deletes only the OrganizationIntegration; the Integration row stays), waits for the deletion to finish, then adds it again -> Integration exists, no OrganizationIntegration -> KeyError -> 500 instead of a reinstall (this path used to succeed). Fix: read it with `.get(\"sender\", {}).get(\"login\")` and decide on purpose what happens when it's missing, e.g. a clear error or a fallback check, instead of crashing."
+    },
+    {
+     "id": "Y2",
+     "text": "[auth-check] src/sentry/integrations/github/integration.py:402,412 \u2014 the OAuth `state` is `pipeline.signature`, which is the md5 of the pipeline view class names (pipeline/base.py:139-140). It's the same for every user and session and can be worked out from the source (the tests hardcode it as 9cae5e88803f35ed7970fc131e6e65d3), so the state check gives no CSRF protection. Scenario: an attacker gets a GitHub authorization code for their own account, sends a victim Sentry admin to the org setup URL with the attacker's installation_id (this starts the victim's pipeline), then sends the victim's browser to /extensions/github/setup/?code=<attacker code>&state=<constant>. PipelineAdvancerView is csrf_protect=False, so the victim's pipeline stores github_authenticated_user=attacker, passes the sender check, and links the attacker's GitHub installation to the victim's org. Fix: generate a per-pipeline random state (secrets.token_hex), bind_state it, and compare against fetch_state, as OAuth2LoginView does (identity/oauth2.py:221-229)."
+    },
+    {
+     "id": "Y3",
+     "text": "[auth-check] src/sentry/integrations/github/integration.py:481-482 \u2014 when no Integration row exists yet for the installation_id, the step goes straight to next_step() and the \"authenticated user == installer\" check never runs. Scenario: the installation webhook hasn't been processed yet (delivery delay, failed delivery, or a self-hosted instance GitHub can't reach). Anyone who completes OAuth as any GitHub user and supplies that installation_id gets the installation built and linked to their own org, which is the takeover this change is meant to stop. Fix: in this branch, verify the authenticated user against the installation fetched from GitHub (e.g. account login or membership), or refuse until the webhook-created Integration exists."
+    },
+    {
+     "id": "Y4",
+     "text": "[error-handling] src/sentry/integrations/github/integration.py:423,434 \u2014 `safe_urlopen` sits outside the try block, and `get_user_info` calls `raise_for_status()` (identity/github/provider.py:17) with nothing catching it. Scenario: GitHub's token endpoint times out or refuses the connection, or api.github.com/user returns 401/403/5xx (revoked token, rate limit, outage) -> the popup shows an unhandled 500 instead of the \"Invalid installation request\" page. Fix: wrap both calls and return `error(request, self.active_organization)` on request exceptions."
+    },
+    {
+     "id": "Y5",
+     "text": "[i18n] src/sentry/integrations/github/integration.py:141 \u2014 `_(error_short)` wraps a variable. The callers' literals (\"GitHub installation pending deletion.\", \"Github installed on another Sentry organization.\", \"Invalid installation request.\") are no longer inside `_()` calls, so makemessages won't extract them for translation."
+    },
+    {
+     "id": "Y6",
+     "text": "[scope-creep] src/sentry/web/frontend/pipeline_advancer.py:37-41 \u2014 inlining FORWARD_INSTALL_FOR as `provider_id == \"github\"` and moving the comment is an unrelated refactor with no change in behaviour."
+    },
+    {
+     "id": "Y7",
+     "text": "[other] tests/sentry/integrations/github/test_integration.py:379-397 \u2014 test_installation_not_found still sets up a 404 for /app/installations/{id}, but it now sends a wrong `state` (ddd023...) and only asserts \"Invalid installation request.\". It fails at the OAuth state check and never reaches build_integration, so the 404 \"installation could not be found\" path is no longer tested, even though the test's name and comment say it is. Fix: complete the OAuth step with the correct state so the request reaches the 404, and assert the original message."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "src/sentry/integrations/github/integration.py:402 - The OAuth `state` is `pipeline.signature`, which is just an md5 of the pipeline view class names. It is the same for every user and session and can be predicted (the tests hard-code it as 9cae5e88...). It is not random and not tied to the session, so it gives no CSRF protection on the OAuth callback. An attacker can push their own `code` with the known state into a victim's install pipeline, which binds the attacker's GitHub identity to the victim's flow (login CSRF). It should use a per-pipeline random value (for example `secrets.token_hex()`), stored with `bind_state` and compared to the stored value, as OAuth2LoginView/OAuth2CallbackView already do."
+    },
+    {
+     "id": "Z2",
+     "text": "src/sentry/integrations/github/integration.py:481-482 - When no Integration row exists yet for the given installation_id, the view calls `pipeline.next_step()` right away and never compares `github_authenticated_user` with the installer. The installation_id is still controlled by the user (the request parameter overrides the stored state, line 448). build_integration then creates the integration for any installation of the Sentry GitHub app. So the ownership check is skipped whenever the installation webhook has not been processed yet (a race with the webhook, or a lost or failed webhook), and the installation-hijack problem this change is meant to fix is still there."
+    },
+    {
+     "id": "Z3",
+     "text": "src/sentry/integrations/github/integration.py:503 - `integration.metadata[\"sender\"][\"login\"]` is read without checking that it exists. Integrations created before the webhook stored `sender`, and integrations created through build_integration (which adds `sender` only when it is in the pipeline state, and it never is here), have no `sender` key. Any of these that has lost its OrganizationIntegration crashes with a KeyError (HTTP 500) instead of returning a proper error. installation.py:44 shows this case is expected and guards against it."
+    },
+    {
+     "id": "Z4",
+     "text": "src/sentry/integrations/github/integration.py:438,503 - The identity check compares the mutable GitHub `login` (username). GitHub usernames can be renamed and later taken by someone else, so the login seen at webhook time may no longer belong to the same account (or may now belong to another account). The webhook already stores `sender.id`, and `/user` returns `id`. The stable numeric user ID should be compared instead."
+    },
+    {
+     "id": "Z5",
+     "text": "src/sentry/integrations/github/integration.py:434 - `get_user_info()` calls `resp.raise_for_status()`. A bad or revoked token, a GitHub 5xx, a rate limit or a network error raises an exception that is not caught, so the user gets a 500 page instead of the integration-failed dialog."
+    },
+    {
+     "id": "Z6",
+     "text": "src/sentry/integrations/github/integration.py:423 - `safe_urlopen()` for the token exchange is outside the try/except. Connection errors or timeouts (and requests with no `code`, for example when the user denies access and GitHub returns `error=access_denied`) cause an exception that is not handled or a pointless token request to GitHub, instead of a clean error response."
+    },
+    {
+     "id": "Z7",
+     "text": "src/sentry/integrations/github/integration.py:407-409 - The authorize URL is built by string interpolation and none of its parameters are URL-encoded. `redirect_uri` is an absolute URL with `:` and `/`, and any `?`/`&` in it (or in the client_id) would corrupt the query string. It should use `urlencode()`, as OAuth2LoginView does."
+    },
+    {
+     "id": "Z8",
+     "text": "src/sentry/integrations/github/integration.py:141 - `_(error_short)` calls gettext_lazy on a runtime variable. The literal error strings passed in (\"GitHub installation pending deletion.\", \"Github installed on another Sentry organization.\", the default) are no longer wrapped in `_()` where they are defined, so they drop out of translation extraction and are never translated."
+    },
+    {
+     "id": "Z9",
+     "text": "tests/sentry/integrations/github/test_integration.py:378-396 - test_installation_not_found now sends a wrong state value (\"ddd023...\") and asserts \"Invalid installation request.\". That only tests the state-mismatch branch. The 404 path (\"The GitHub installation could not be found.\") is no longer covered, and the test name is misleading."
+    },
+    {
+     "id": "Z10",
+     "text": "tests/sentry/integrations/github/test_integration.py:235,245 (and other places) - The tests hard-code the md5 pipeline signature as the OAuth state. They break whenever a pipeline view class is renamed or moved, and they are only possible because the state is a predictable constant (see item 1)."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 29,
+  "title": "feat(uptime): Add ability to use queues to manage parallelism",
+  "golden": [
+   {
+    "id": "g29_0",
+    "comment": "The magic number 50 for max_wait is used repeatedly throughout the tests. Consider extracting this as a named constant to improve maintainability."
+   },
+   {
+    "id": "g29_1",
+    "comment": "The test test_thread_queue_parallel_error_handling has a docstring that doesn't match the test implementation."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:335 - `SimpleQueueProcessingStrategy.close()` (also reached through `join()` at line 344 and `terminate()` at line 342) calls `self.queue_pool.shutdown()`. That pool belongs to the factory and every strategy shares it. Arroyo closes and joins the strategy on every partition revoke or rebalance, then calls `create_with_partitions` again. `result_consumer.py:244` hands the new strategy the same pool, which is now shut down, because `factory.queue_pool` is still set. From then on `work_queue.put` raises `queue.ShutDown`. The broad `except` in `submit()` catches it, marks the offset complete and commits it. After the first rebalance, every message is silently dropped but still committed as processed, so data is lost."
+    },
+    {
+     "id": "W2",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:287 (via result_consumer.py:252) - Arroyo's `commit` callback is invoked from a background daemon thread, while the main thread keeps polling. Arroyo's StreamProcessor commit path (stage_offsets, commit policy state, consumer.commit_offsets) and the Kafka consumer are not thread-safe and expect to be called from the processing thread. Also, the `OffsetTracker` is shared across assignments and never cleared on revoke. It can therefore return offsets for partitions that are no longer assigned. Staging those fails, the exception is logged, and `mark_committed` is never reached. Every later commit includes the same partition and fails the same way, so commits stop for all partitions."
+    },
+    {
+     "id": "W3",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:344 - `join()` just calls `close()`. It does not wait for the queues to drain and never makes a final `commit(..., force=True)`; the `commit_offsets` wrapper at result_consumer.py:249-252 cannot even pass `force`. With a commit policy such as ONCE_PER_SECOND, the last offsets are only staged and never committed on shutdown or rebalance. In addition, `FixedQueuePool.shutdown()` sets `worker.shutdown = True` (line 234) before shutting down the queues. Each worker therefore exits after its current item (loop check at line 129), drops whatever is still queued, and `join` waits up to 5s per worker. The result is reprocessing or duplicates and lost in-flight work on every shutdown or rebalance."
+    },
+    {
+     "id": "W4",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:185 - The work queues are unbounded (`queue.Queue()`), and `poll()` (line 327) never raises `MessageRejected`. So despite the \"Natural backpressure when queues fill up\" docstring (line 253), there is no backpressure. If processing falls behind, the consumer keeps reading ahead without limit. Memory grows without bound (each WorkItem also keeps the full message), as do the OffsetTracker sets, and a crash loses a large backlog of uncommitted work."
+    },
+    {
+     "id": "W5",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:86 - `get_committable_offsets` only advances across strictly consecutive integer offsets and stops at the first offset it never saw. Kafka offsets are not guaranteed to be contiguous: transaction control records and compaction leave gaps. One gap blocks commits for that partition forever, and `all_offsets` keeps growing, because nothing above the gap is ever pruned."
+    },
+    {
+     "id": "W6",
+     "text": "tests/sentry/uptime/consumers/test_results_consumer.py:1922 - `test_thread_queue_parallel_error_handling` claims errors \"don't block offset commits\", but it asserts that no commit happened. The worker always completes the offset in its `finally` block, so a commit of 102 will happen at the next 1s commit tick. The test passes only because it checks before that tick, so it is timing-dependent and flaky, and it asserts the wrong behaviour."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[data-loss] src/sentry/remote_subscriptions/consumers/result_consumer.py:255 (with queue_consumer.py:231-243, 335-338, 317-325) \u2014 the factory builds one FixedQueuePool in __init__ and hands the same pool to every strategy, but SimpleQueueProcessingStrategy.close()/join() calls queue_pool.shutdown(), which stops all workers and shuts every queue (Python 3.13 Queue.shutdown), while factory.queue_pool keeps pointing at the dead pool. Scenario: on any rebalance arroyo closes/joins the current strategy and calls create_with_partitions again; the new strategy gets the shut-down pool, work_queue.put raises queue.ShutDown, the except in submit logs it and marks the offset complete, and the commit thread commits it \u2014 every uptime result after the first rebalance (deploy, scale-up, pod restart in the group) is silently skipped and its offset committed, so no incidents or status updates are produced. No test calls create_with_partitions twice. Fix: create the FixedQueuePool (and its OffsetTracker) per strategy in create_thread_queue_parallel_worker, or don't shut the factory's pool from strategy.close()."
+    },
+    {
+     "id": "X2",
+     "text": "[performance] src/sentry/remote_subscriptions/consumers/queue_consumer.py:185 \u2014 queues are unbounded (queue.Queue()) and submit never raises MessageRejected, so there is no backpressure; the docstring at :253 (\"Natural backpressure when queues fill up\") and :252 (\"No item is lost\") are untrue. Scenario: when processing is slower than intake (the case this mode is meant for, e.g. slow DB/Redis), arroyo keeps polling and the queues plus OffsetTracker sets (each WorkItem also holds the full Message) grow without limit until the consumer OOMs; everything queued is then reprocessed after restart. Fix: use bounded queues (maxsize) and raise MessageRejected from submit when the target queue is full."
+    },
+    {
+     "id": "X3",
+     "text": "[race] src/sentry/remote_subscriptions/consumers/queue_consumer.py:287 (commit_offsets at result_consumer.py:252) \u2014 the arroyo Commit callable is invoked from a background thread, concurrently with the StreamProcessor's main loop that also stages/commits offsets and handles assignment changes; the other modes only call commit from submit/poll/join on the main thread. Scenario: during a rebalance or while the main loop commits, the commit thread stages offsets for a partition that was just revoked (ConsumerError, swallowed) or mutates the consumer's staged-offset/commit-policy state while the main thread iterates it. [unverified: arroyo source not read per audit constraints] Fix: have the commit thread only compute committable offsets and perform the actual commit(...) call from poll() on the consumer thread."
+    },
+    {
+     "id": "X4",
+     "text": "[broken-flow] src/sentry/remote_subscriptions/consumers/queue_consumer.py:89-93 \u2014 commit progress requires every offset between last_committed+1 and the max to have been seen; Kafka offsets are not guaranteed contiguous (transaction control markers, compacted topics). Scenario: if the uptime-results topic ever contains an offset gap (e.g. the producer uses transactions), commits for that partition stop forever, all_offsets keeps every later offset (memory growth), and a restart reprocesses everything since the gap. Fix: treat the gap as committable when all seen offsets below the next seen one are complete (i.e. iterate sorted seen offsets rather than range())."
+    },
+    {
+     "id": "X5",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:31 \u2014 WorkItem.message is stored but never read; it only keeps every payload alive in memory."
+    },
+    {
+     "id": "X6",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:222 \u2014 FixedQueuePool.wait_until_empty is unused dead code."
+    },
+    {
+     "id": "X7",
+     "text": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:302 \u2014 test_preserves_order_within_group claims to test ordering but only asserts the count of processed results."
+    },
+    {
+     "id": "X8",
+     "text": "tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:137 and :314, tests/sentry/uptime/consumers/test_results_consumer.py:1780 \u2014 the \"processed concurrently\" tests only check counts/groups seen, never that work ran concurrently."
+    },
+    {
+     "id": "X9",
+     "text": "tests/sentry/uptime/consumers/test_results_consumer.py:2005 \u2014 test_thread_queue_parallel_graceful_shutdown only asserts queue_pool is None; it never closes the strategy (its commit thread keeps running) and doesn't check that submitted items were processed or committed."
+    },
+    {
+     "id": "X10",
+     "text": "[error-handling] src/sentry/remote_subscriptions/consumers/queue_consumer.py:317-325 \u2014 any exception in submit (queue.ShutDown, grouping_fn error, a bug in submit itself) marks the offset as completed, so the message is committed without being processed. Scenario: beyond the blocker above, any transient error on the submit path turns into a permanently lost result instead of a retry or crash; only decode failures (which already return None) should be treated as skippable. Fix: only complete the offset for the explicit \"result is None\" case and let other exceptions propagate."
+    },
+    {
+     "id": "X11",
+     "text": "[broken-flow] src/sentry/remote_subscriptions/consumers/queue_consumer.py:335-345 with :234 \u2014 close()/join() stops the commit thread first, then sets worker.shutdown=True so each worker exits after its current item (queue.shutdown(immediate=False) never gets to drain), never does a final commit, and ignores join's timeout argument (up to 5s commit join + 5s per worker sequentially, i.e. up to ~105s with the default 20 queues if processors are slow). Scenario: on every rebalance/shutdown, all queued and already-processed-but-uncommitted results (up to ~1s of work plus the whole backlog) are re-delivered to the next owner and processed twice, and the rebalance callback can block far beyond the timeout arroyo passed. Fix: in join(), stop intake, let workers drain within the given timeout, then run one final get_committable_offsets/commit (with force=True) before returning."
+    },
+    {
+     "id": "X12",
+     "text": "[other] tests/sentry/uptime/consumers/test_results_consumer.py:1922 \u2014 test_thread_queue_parallel_error_handling's docstring says errors must not block commits for other messages, but it asserts that no commit happened; since the worker completes failed offsets, a commit of 102 is due on the next 1s tick, so the test passes only if that tick hasn't fired yet. Scenario: if creating the results/submitting takes longer than ~1s in CI, the commit thread commits and the test fails; it also never checks the behaviour its docstring describes. Fix: wait for the commit and assert test_partition is committed at 102."
+    },
+    {
+     "id": "X13",
+     "text": "[other] tests/sentry/remote_subscriptions/consumers/test_queue_consumer.py:300, :349 and tests/sentry/uptime/consumers/test_results_consumer.py:1870 \u2014 these wait for the first commit_event / first non-empty commit and then assert the final offset, but the commit thread may already have committed a partial offset (e.g. 102, or 100 in test_handles_invalid_messages before 101 is processed) on an earlier tick. Scenario: flaky failures when a 1s commit tick lands between processing steps. Fix: poll until the committed offset reaches the expected value (with a timeout) instead of waiting on the first commit."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "src/sentry/remote_subscriptions/consumers/result_consumer.py:133 (with queue_consumer.py:335-338): The FixedQueuePool is built once in the factory's `__init__` and shared by every strategy that `create_with_partitions` returns. Arroyo closes and joins the strategy on every rebalance or partition revocation. `SimpleQueueProcessingStrategy.close()` then calls `queue_pool.shutdown()`, which stops all worker threads and shuts down all queues. The next assignment builds a new strategy on the same dead pool. From then on, every `work_queue.put` raises `queue.ShutDown`. The broad `except Exception` in `submit` (queue_consumer.py:317-325) catches it and marks the offset complete, so each message after the first rebalance is silently dropped and its offset is still committed. The result is data loss. The OffsetTracker state (last_committed and outstanding offsets) for revoked partitions is also never reset. Offsets abandoned at shutdown stay \"outstanding\" for good, which blocks commits if that partition is assigned again."
+    },
+    {
+     "id": "Y2",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:287 (commit_offsets at result_consumer.py:249-252): Arroyo's `commit` callback is called from a separate background thread (`_commit_loop`). Arroyo's StreamProcessor/KafkaConsumer is single-threaded: `commit` stages and commits offsets on the consumer and expects to be called from the processing thread, inside `submit`/`poll`. Calling it from another thread races with poll, assignment and revocation. It can commit offsets for partitions that were just revoked, or corrupt the consumer's staged offset state. Committable offsets should be collected and committed from `poll()` on the main thread instead."
+    },
+    {
+     "id": "Y3",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:89-93: `get_committable_offsets` only moves forward over strictly contiguous offsets (`range(start, max_offset+1)` and `break` at the first offset it has not seen). Kafka offsets are not guaranteed to be contiguous: transactional control markers, compacted topics, and messages that are filtered or skipped upstream all leave gaps. One missing offset stops commits for that partition permanently. `all_offsets` then grows without bound, which leaks memory and makes the loop slower on every pass. After a restart, everything since the gap is reprocessed. The new test `test_offset_gaps_block_commits` locks this behaviour in. Committing should be based on the lowest outstanding offset, not on contiguity."
+    },
+    {
+     "id": "Y4",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:185 (and 205-212, 253): The queues are unbounded (`queue.Queue()` with no maxsize), and `submit` never raises `MessageRejected`. So there is no backpressure, even though the docstring promises \"Natural backpressure when queues fill up\". When processing is slower than consumption (slow DB, a hot subscription hashed to one queue), the consumer keeps reading from Kafka and buffering decoded results and full Message objects in memory without limit. That can lead to OOM, and a huge amount of uncommitted in-flight work is redone after a crash."
+    },
+    {
+     "id": "Y5",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:233-243 and 335-345: Shutdown does not drain or flush work. `worker.shutdown = True` is set before the queues are shut down, so each worker exits after its current item and leaves the rest of the queue unprocessed. The commit thread is stopped before the pool shuts down, so items that finish during shutdown are never committed and get processed again by the next owner. `worker.join(timeout=5.0)` can return while a worker is still running `result_processor`, so after a rebalance the old and new consumers can process the same subscription at the same time, which breaks the per-subscription ordering this mode is meant to guarantee. `join(timeout)` also ignores its `timeout` argument and just calls `close()`."
+    },
+    {
+     "id": "Y6",
+     "text": "src/sentry/remote_subscriptions/consumers/queue_consumer.py:136-140: Each item is wrapped in a `queue_worker.process` transaction, but the `ResultProcessor.__call__` it invokes (result_consumer.py:48-51) already starts its own `start_transaction`. This creates nested or duplicate transactions for every message. It roughly doubles transaction volume, and the inner transaction is the one that holds the useful spans. In addition, `metrics.gauge` for queue depth is emitted once per message in the hot path (lines 150-156)."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "SimpleQueueProcessingStrategy.close() calls self.queue_pool.shutdown() which permanently destroys all workers and queues in the shared FixedQueuePool, causing any Kafka partition rebalance to leave the new strategy referencing a dead pool where submitted messages will never be processed"
+    },
+    {
+     "id": "Z2",
+     "text": "FixedQueuePool.shutdown() sets worker.shutdown = True for all workers before calling q.shutdown(immediate=False), creating a race where workers exit their while loop before draining remaining queued items, causing unnecessary reprocessing on restart"
+    }
+   ]
+  }
+ }
+]

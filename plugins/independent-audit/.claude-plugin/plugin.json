@@ -1,0 +1,23 @@
+{
+  "name": "independent-audit",
+  "displayName": "Independent Audit for Claude Code",
+  "description": "An independent audit after each build step: your own checks run first (free), then a fresh auditor that never saw the build chat reviews only what changed, double-checks its findings, and verifies the fixes.",
+  "author": {
+    "name": "Jordan Kraev",
+    "url": "https://jordankraev.com"
+  },
+  "homepage": "https://jordankraev.com/audit",
+  "repository": "https://github.com/jordankraev/independent-audit-for-claude-code",
+  "license": "MIT",
+  "keywords": [
+    "audit",
+    "code-review",
+    "review",
+    "quality",
+    "security",
+    "testing",
+    "independent-review"
+  ],
+  "version": "1.7.0",
+  "icon": "./.claude-plugin/icon.png"
+}

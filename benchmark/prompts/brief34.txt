@@ -1,0 +1,17 @@
+MODE: STEP
+GOAL: Unified Storage Performance Optimizations (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr34 (git repo, checked out at SNAPSHOT)
+BASE: 871af07203177ce59a24e742107119409274f48a
+SNAPSHOT: 26fed312840cd76b766cbd2158e17a7e6c0ec548
+SIZE: SMALL (82 lines, 5 files)
+DIFF: git -C <bench>/repos/pr34 diff 871af07203177ce59a24e742107119409274f48a 26fed312840cd76b766cbd2158e17a7e6c0ec548 -- <file>
+FILES:
+M	pkg/server/module_server_test.go
+M	pkg/storage/unified/resource/search.go
+M	pkg/storage/unified/resource/server.go
+M	pkg/storage/unified/search/bleve.go
+M	pkg/storage/unified/sql/backend.go
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

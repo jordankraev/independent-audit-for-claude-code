@@ -1,0 +1,380 @@
+[
+ {
+  "pr": 35,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g35_0",
+      "finding": "W2",
+      "why": "abstract methods unimplemented, TypeError"
+     },
+     {
+      "golden": "g35_1",
+      "finding": "W1",
+      "why": "stale docstring list vs dict"
+     },
+     {
+      "golden": "g35_2",
+      "finding": "W4",
+      "why": "group_2 value 6 vs 10"
+     }
+    ],
+    "matched_findings": [
+     "W2",
+     "W1",
+     "W4"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g35_0",
+      "finding": "X1",
+      "why": "abstract class cannot be instantiated"
+     },
+     {
+      "golden": "g35_2",
+      "finding": "X8",
+      "why": "group_2 value 10 vs 6 in multi_group test"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X8"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g35_0",
+      "finding": "Y1",
+      "why": "abstract members missing, TypeError"
+     },
+     {
+      "golden": "g35_1",
+      "finding": "Y3",
+      "why": "docstring says list, returns dict"
+     },
+     {
+      "golden": "g35_2",
+      "finding": "Y4",
+      "why": "group_2 fed 10, expected 6"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y3",
+     "Y4"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g35_0",
+      "finding": "Z1",
+      "why": "abstract members missing, TypeError"
+     },
+     {
+      "golden": "g35_1",
+      "finding": "Z3",
+      "why": "docstring says list, returns dict"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z3"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 36,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g36_0",
+      "finding": "W1",
+      "why": "timezone.now() evaluated once at import"
+     }
+    ],
+    "matched_findings": [
+     "W1"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g36_0",
+      "finding": "X1",
+      "why": "timezone.now() default evaluated once"
+     },
+     {
+      "golden": "g36_1",
+      "finding": "X4",
+      "why": "notes misspelled test_from_dict_inalid_data"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g36_0",
+      "finding": "Y1",
+      "why": "timezone.now() default evaluated once"
+     }
+    ],
+    "matched_findings": [
+     "Y1"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g36_0",
+      "finding": "Z1",
+      "why": "timezone.now() default evaluated once"
+     },
+     {
+      "golden": "g36_1",
+      "finding": "Z4",
+      "why": "typo inalid"
+     },
+     {
+      "golden": "g36_2",
+      "finding": "Z3",
+      "why": "empty_array name but empty dict"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z4",
+     "Z3"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 37,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g37_0",
+      "finding": "W1",
+      "why": "negative cursor.offset sliced directly"
+     },
+     {
+      "golden": "g37_1",
+      "finding": "W4",
+      "why": "prev cursors still get raw negative offset"
+     },
+     {
+      "golden": "g37_3",
+      "finding": "W3",
+      "why": "member can be None -> AttributeError"
+     }
+    ],
+    "matched_findings": [
+     "W1",
+     "W4",
+     "W3"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g37_0",
+      "finding": "X1",
+      "why": "negative offset branch slices negative start"
+     },
+     {
+      "golden": "g37_1",
+      "finding": "X11",
+      "why": "is_prev with negative offset still raises"
+     },
+     {
+      "golden": "g37_2",
+      "finding": "X1",
+      "why": "get_item_key floor/ceil on datetime TypeError"
+     },
+     {
+      "golden": "g37_3",
+      "finding": "X2",
+      "why": "member None -> AttributeError"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X11",
+     "X2"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g37_0",
+      "finding": "Y3",
+      "why": "negative offset passed to queryset slicing"
+     },
+     {
+      "golden": "g37_2",
+      "finding": "Y1",
+      "why": "math.floor on datetime TypeError"
+     }
+    ],
+    "matched_findings": [
+     "Y3",
+     "Y1",
+     "Y5"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g37_0",
+      "finding": "Z3",
+      "why": "negative offset sliced with advanced features"
+     },
+     {
+      "golden": "g37_1",
+      "finding": "Z4",
+      "why": "is_prev still passes negative offset"
+     },
+     {
+      "golden": "g37_2",
+      "finding": "Z2",
+      "why": "math.floor(datetime) TypeError"
+     }
+    ],
+    "matched_findings": [
+     "Z3",
+     "Z4",
+     "Z2"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 38,
+  "lists": {
+   "W": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g38_1",
+      "finding": "X8",
+      "why": "comment says allow but value false"
+     },
+     {
+      "golden": "g38_2",
+      "finding": "X2",
+      "why": "underscore-joined key collisions"
+     }
+    ],
+    "matched_findings": [
+     "X8",
+     "X2"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g38_1",
+      "finding": "Y2",
+      "why": "comment says allow, map value false"
+     },
+     {
+      "golden": "g38_2",
+      "finding": "Y1",
+      "why": "underscore-joined key ambiguous"
+     }
+    ],
+    "matched_findings": [
+     "Y2",
+     "Y1",
+     "Y6"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g38_1",
+      "finding": "Z6",
+      "why": "comment says allow, stores false"
+     },
+     {
+      "golden": "g38_2",
+      "finding": "Z2",
+      "why": "underscore-joined key ambiguous"
+     }
+    ],
+    "matched_findings": [
+     "Z6",
+     "Z2"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 39,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g39_1",
+      "finding": "W4",
+      "why": "cleanup uses literal 'alias'"
+     }
+    ],
+    "matched_findings": [
+     "W4"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g39_1",
+      "finding": "X3",
+      "why": "cleanup uses literal 'alias'"
+     }
+    ],
+    "matched_findings": [
+     "X3"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g39_1",
+      "finding": "Y5",
+      "why": "cleanup uses literal 'alias'"
+     }
+    ],
+    "matched_findings": [
+     "Y5"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g39_1",
+      "finding": "Z2",
+      "why": "cleanup uses hardcoded 'alias'"
+     }
+    ],
+    "matched_findings": [
+     "Z2"
+    ]
+   }
+  }
+ }
+]

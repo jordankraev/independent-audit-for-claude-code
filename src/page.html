@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Independent Audit for Claude Code</title>
+<meta name="description" content="A fresh, independent review after every Claude Code build step. Free checks first, then an auditor that never saw your build chat. Benchmarked on 30 real pull requests.">
+<link rel="artifact-thumbnail" href="thumb.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Martian+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a builder's honest product page; confident, no hype, numbers shown with their limits.
+   IDEA: the page behaves like an /audit run: a terminal report, then the evidence behind it.
+   PICTURE: a live-typed audit report in a terminal; HTML bar charts from the benchmark.
+   COLOUR and TYPE: Jordan Kraev portfolio: near-black, bone text, lime accent, electric blue support; Geist + Martian Mono.
+   LAYOUT: full-width bands to 1240px; hero headline over a wide terminal with a stat rail; stacks below 760px. */
+:root{color-scheme:dark;--bg:#0A0A0D;--panel:#121217;--panel2:#17171E;--line:#26262F;--ink:#EEEBE3;--mute:#A3A098;--lime:#D9FF43;--blue:#3A2BFF;--blue2:#7D72FF;--dim:#4C4C58;--mono:"Martian Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:var(--lime);text-underline-offset:3px}a:hover{color:#fff}
+h1,h2,h3{line-height:1.08;text-wrap:balance;margin:0;font-weight:650;letter-spacing:-.02em}
+h2{font-size:clamp(30px,4vw,46px)}h3{font-size:19px;letter-spacing:-.01em}
+p{margin:0 0 1em;max-width:68ch}code,kbd{font-family:var(--mono);font-size:.84em;background:var(--panel2);border:1px solid var(--line);padding:.08em .4em;border-radius:5px;overflow-wrap:anywhere}
+.band{padding:clamp(44px,7vw,104px) max(5vw,16px)}.in{max-width:1240px;margin:0 auto}
+.lede{font-size:clamp(17px,1.6vw,19px);color:var(--mute)}.mute{color:var(--mute)}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px Geist,sans-serif;text-decoration:none;cursor:pointer}
+.btn:hover{border-color:var(--lime);color:var(--ink)}.btn.p{background:var(--lime);color:#0A0A0D;border-color:var(--lime)}.btn.p:hover{background:#fff;border-color:#fff;color:#0A0A0D}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:rgba(10,10,13,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .in{display:flex;align-items:center;gap:18px;padding:12px max(5vw,16px);max-width:calc(1240px + 10vw)}
+.mark{font:700 14px var(--mono);color:var(--ink);text-decoration:none;letter-spacing:.02em}.mark b{color:var(--lime);font-weight:700}
+.nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto;scrollbar-width:none}.nav a{flex:none;color:var(--mute);text-decoration:none;font-size:14.5px;padding:10px 11px;border-radius:8px}.nav a:hover{color:var(--ink);background:var(--panel)}
+@media(max-width:700px){.nav a.o{display:none}}
+</style>
+<header class="top"><div class="in">
+  <a class="mark" href="https://jordankraev.com">JORDAN<b>_</b>KRAEV</a>
+  <nav class="nav" aria-label="Sections"><a href="#why">Why</a><a href="#bench">Benchmark</a><a class="o" href="#how">How it works</a><a href="#install">Install</a><a class="o" href="https://github.com/jordankraev/independent-audit-for-claude-code">GitHub</a></nav>
+</div></header>
+
+<style>
+.hero{padding-top:clamp(40px,6vw,88px);background:radial-gradient(1200px 500px at 85% -10%,rgba(58,43,255,.28),transparent 60%),radial-gradient(800px 380px at 0% 0%,rgba(217,255,67,.07),transparent 60%)}
+.tag{display:inline-flex;gap:8px;align-items:center;font:500 13px var(--mono);color:var(--lime);border:1px solid rgba(217,255,67,.35);border-radius:999px;padding:6px 12px;margin-bottom:22px}
+.hero h1{font-size:clamp(38px,6vw,72px);max-width:16ch;letter-spacing:-.035em;line-height:1.02}
+.hero h1 em{font-style:normal;color:var(--lime)}
+.hero .lede{margin:22px 0 28px;max-width:60ch}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:clamp(24px,4vw,64px);align-items:end}
+@media(max-width:960px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.stage{margin-top:clamp(34px,5vw,60px)}
+.term{background:#07070A;border:1px solid var(--line);border-radius:16px;box-shadow:0 40px 80px -30px rgba(58,43,255,.45),0 0 0 1px rgba(255,255,255,.02) inset;overflow:hidden}
+.bar{display:flex;align-items:center;gap:7px;padding:12px 16px;border-bottom:1px solid var(--line);font:12.5px var(--mono);color:var(--mute)}.bar i{width:11px;height:11px;border-radius:50%;background:#2A2A33}.bar span{margin-left:8px}.bar small{margin-left:auto;font-size:11.5px}
+.log{margin:0;padding:18px 20px 22px;font:12.6px/1.75 var(--mono);color:#CFCCC4;white-space:pre-wrap;overflow-x:auto;min-height:420px}
+@media(max-width:600px){.log{font-size:11px;padding:14px;min-height:0}}
+.log>span{display:block;opacity:0;transform:translateY(4px);animation:ln .35s ease forwards}
+@keyframes ln{to{opacity:1;transform:none}}
+.log .u{color:var(--ink)}.log .g{color:var(--lime)}.log .r{color:#FF6B5E}.log .y{color:#FFD24A}.log .b{color:var(--blue2)}.log .d{color:var(--dim)}.log .k{color:#0A0A0D;background:var(--lime);padding:1px 6px;border-radius:4px}
+.rail{display:grid;gap:12px;align-content:start}
+@media(max-width:960px){.rail{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:520px){.rail{grid-template-columns:minmax(0,1fr)}}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stat b{display:block;font:700 clamp(28px,3vw,36px)/1.1 var(--mono);color:var(--lime);letter-spacing:-.03em}.stat span{display:block;font-size:14px;color:var(--mute);margin-top:6px;line-height:1.45}
+.note{font-size:13px;color:var(--mute);margin-top:12px}
+</style>
+<section class="band hero"><div class="in">
+  <div class="hgrid"><div>
+  <span class="tag">/audit · Claude Code skill &amp; plugin · v__VERSION__</span>
+  <h1>Stop asking the chat that wrote the code if it's <em>right</em>.</h1>
+  <p class="lede">Independent Audit for Claude Code runs a fresh, independent review after every build step. Your own checks run first, for free. Then an auditor that never saw your build chat sweeps every changed line, a second auditor double-checks what matters, and the fixes are made in small stages that are each checked again.</p>
+  <div class="ctas">
+    <a class="btn p" href="#install">Install it, free</a>
+    <a class="btn" href="https://github.com/jordankraev/independent-audit-for-claude-code">Source on GitHub</a>
+    <a class="btn" href="#bench">See the benchmark</a>
+  </div>
+  </div>
+    <div class="rail">
+      <div class="stat"><b>79%</b><span>of 108 known issues caught in 30 real pull requests, the most of the four reviewers tested</span></div>
+      <div class="stat"><b>95%</b><span>of its double-checked findings confirmed real by a second auditor</span></div>
+      <div class="stat"><b>0 tokens</b><span>for the first pass: typecheck, lint, tests and build run before any AI is spent</span></div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="term" role="img" aria-label="Example of an /audit run: checks pass, the auditor finds one blocker, one fix and one minor issue, and asks whether to fix them now.">
+      <div class="bar"><i></i><i></i><i></i><span>claude — my-booking-app</span><small>example output</small></div>
+<pre class="log" id="log"><span class="u">&gt; /audit</span><span class="d">Running a step audit: 240 lines in 6 files since the last audit.</span><span class="d">Logins and user data changed, so this one runs on the stronger model.</span><span> </span><span><span class="g">✓</span> typecheck   <span class="g">✓</span> lint   <span class="g">✓</span> tests 48/48   <span class="g">✓</span> build   <span class="d">(your checks, free)</span></span><span><span class="g">✓</span> secrets  <span class="g">✓</span> env files  <span class="g">✓</span> leftovers  <span class="g">✓</span> npm advisories</span><span class="b">→ fresh auditor sweeps every changed line …</span><span class="b">→ second auditor double-checks the blocker … confirmed</span><span> </span><span><span class="r">VERDICT: FAIL</span></span><span class="r">BLOCKER</span><span>1. [a3f9c] api/bookings.ts:42  any signed-in user can read another</span><span>   user's booking by changing the id. Fix: compare userId with session.</span><span class="y">FIX</span><span>2. [b71e0] lib/dates.ts:18  range uses &lt; not &lt;=, last day missing</span><span class="d">Minor</span><span>3. [c0d2a] ui/Form.tsx:7  console.log left in</span><span> </span><span>Fix them now?  <span class="k">Fix all</span>  Blockers and fixes only  Not now</span></pre>
+    </div>
+  </div>
+  <p class="note">Example run, shortened. Figures from the benchmark below.</p>
+</div></section>
+
+<style>
+.prob{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center}
+@media(max-width:860px){.prob{grid-template-columns:minmax(0,1fr)}}
+.prob h2 em{font-style:normal;color:var(--lime)}
+.duel{display:grid;gap:14px}
+.who{border:1px solid var(--line);border-radius:16px;padding:20px;background:var(--panel)}
+.who.on{border-color:rgba(217,255,67,.5);background:linear-gradient(180deg,rgba(217,255,67,.06),transparent 70%),var(--panel)}
+.who h3{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.who h3 b{font:700 26px var(--mono);color:var(--mute)}.who.on h3 b{color:var(--lime)}
+.who p{margin:8px 0 0;font-size:15px;color:var(--mute)}
+.say{font:12.5px/1.6 var(--mono);color:#CFCCC4;background:#07070A;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:12px}
+</style>
+<section class="band" id="why" style="border-top:1px solid var(--line)"><div class="in prob">
+  <div>
+    <h2>The reviewer that knows the plan is the <em>worst</em> one to ask.</h2>
+    <p class="lede" style="margin-top:20px">Most people finish a step with Claude Code and type "check your work". The same chat that made the decisions now grades them, and it already believes they're right.</p>
+    <p class="mute">In the benchmark, the same model with the same code found 5 fewer of the 108 known issues when it was only told the change was its own work. /audit removes that framing every time: a fresh auditor, a neutral brief of what the step was meant to do, and nothing from the chat about why it was built that way.</p>
+  </div>
+  <div class="duel">
+    <div class="who"><h3>Claude checks "its own" work <b>72%</b></h3><div class="say">"Let me double-check what I just built…"</div><p>Same model, same code, told it wrote it. 78 of 108 known issues found.</p></div>
+    <div class="who on"><h3>/audit, fresh and independent <b>79%</b></h3><div class="say">MODE: STEP · GOAL: from the plan · nothing else</div><p>85 of 108. Better on 10 pull requests, worse on 4, the same on 16.</p></div>
+  </div>
+</div></section>
+
+<style>
+.cmp{width:100%;border-collapse:collapse;margin-top:34px;font-size:15.5px}
+.cmp th,.cmp td{text-align:left;vertical-align:top;padding:16px 18px;border-bottom:1px solid var(--line)}
+.cmp thead th{font:500 13px var(--mono);color:var(--mute);border-bottom:1px solid var(--dim)}
+.cmp thead th:last-child{color:var(--lime)}
+.cmp td:first-child{font-weight:600;width:19%}.cmp td:nth-child(2){color:var(--mute);width:33%}
+.cmp td:last-child{background:rgba(217,255,67,.045);border-left:1px solid rgba(217,255,67,.25)}
+@media(max-width:760px){.cmp{font-size:14.5px}.cmp td:last-child{border-left:0;border-radius:8px;padding:8px 10px!important;margin-top:4px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;width:auto!important}.stack td::before{content:attr(data-l);display:block;font:500 11.5px var(--mono);color:var(--dim);margin-bottom:2px}.stack td:first-child::before{display:none}.stack td:first-child{font-size:17px}}
+</style>
+<section class="band" style="background:var(--panel);border-block:1px solid var(--line)"><div class="in">
+  <h2>What you get that "review my changes" doesn't give you</h2>
+  <p class="lede" style="margin-top:18px">A careful, fresh Claude review is good: in the benchmark it finds about as many bugs as /audit. The difference is that /audit is that careful review every single time, plus everything around it that makes the result usable.</p>
+  <table class="cmp stack">
+    <thead><tr><th></th><th>Asking Claude to review it</th><th>/audit</th></tr></thead>
+    <tbody>
+      <tr><td>Who reviews</td><td>Usually the chat that wrote the code, already convinced it's right</td><td>A fresh auditor that never saw the build chat, with a neutral brief of the step's goal</td></tr>
+      <tr><td>Your own checks</td><td>Only if you remember to ask</td><td>Typecheck, lint, tests and build run first, free. If something newly broke, it stops before spending any AI</td></tr>
+      <tr><td>What gets reviewed</td><td>Whatever the chat thinks changed</td><td>Exactly what changed since the last audit, new files included, from a snapshot. Nothing slips through between steps</td></tr>
+      <tr><td>How it reads</td><td>A quick read of the diff</td><td>Every changed line against a fixed checklist, plus both ends of everything it touches: callers, routes, parameter names, config keys</td></tr>
+      <tr><td>False alarms</td><td>Up to you to spot</td><td>Blockers, and fixes on risky steps, double-checked by a second auditor. Wrong ones are dropped, trivial ones moved down</td></tr>
+      <tr><td>Memory</td><td>Gone with the chat</td><td>Findings saved with short IDs: nothing is reported twice, and what you chose to leave is never raised again</td></tr>
+      <tr><td>Fixing</td><td>One big edit you hope is right</td><td>Small stages, blockers first. A separate auditor checks every stage, and you can undo one that made things worse</td></tr>
+      <tr><td>Your rules</td><td>Repeated in every prompt</td><td>Saved once with <code>/audit rules</code> ("every page checks the signed-in user") and checked on every audit</td></tr>
+      <tr><td>Every step</td><td>Depends on your discipline</td><td><code>/audit auto</code>: Claude audits each finished step of the plan by itself</td></tr>
+      <tr><td>Proof</td><td>Nothing to show</td><td><code>/audit report</code>: audits run, problems caught, fixes confirmed. For a handover or a client</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<style>
+.bh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;align-items:end}
+.seg{display:flex;flex-wrap:wrap;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px}
+.seg button{min-height:40px;padding:0 15px;border-radius:999px;border:0;background:transparent;color:var(--mute);font:500 14px Geist,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:#0A0A0D}
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;margin-top:30px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.4vw,28px)}
+.card h3{margin-bottom:6px}.card .sub{font-size:14px;color:var(--mute);margin:0 0 18px}
+.rows{display:grid;gap:16px}
+.row .lab{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;margin-bottom:7px}.row .lab b{font:700 15px var(--mono);white-space:nowrap}
+.track{height:14px;background:#1E1E26;border-radius:999px;overflow:hidden}
+.fill{height:100%;border-radius:999px;transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.row.a .lab{color:var(--ink);font-weight:600}.row.a .lab b{color:var(--lime)}
+.h2h{display:grid;gap:14px}
+.h2h .lab{font-size:14px;margin-bottom:6px;color:var(--mute)}
+.stk{display:flex;height:30px;border-radius:8px;overflow:hidden;font:600 12.5px var(--mono)}
+.stk span{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin-top:14px}.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:18px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.kpis{grid-template-columns:minmax(0,1fr)}}
+.kpis .card b{display:block;font:700 clamp(26px,2.6vw,32px)/1.1 var(--mono);letter-spacing:-.03em;margin-bottom:8px}
+.kpis .card span{font-size:14px;color:var(--mute);line-height:1.5;display:block}
+.proj{width:100%;border-collapse:collapse;font-size:14.5px}.proj th,.proj td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.proj th:first-child,.proj td:first-child{text-align:left}.proj thead th{font:500 12px var(--mono);color:var(--mute)}.proj td.w{color:var(--lime);font-weight:700}
+</style>
+<section class="band" id="bench"><div class="in">
+  <div class="bh">
+    <div><h2>Benchmarked on 30 real pull requests</h2>
+    <p class="lede" style="margin:16px 0 0">Martian's open Code Review Bench: real PRs from Cal.com, Discourse, Grafana, Keycloak and Sentry, with 108 known issues written by humans. Four reviewers, one blind judge using the benchmark's own matching rule.</p></div>
+    <div class="seg" role="group" aria-label="Which issues">
+      <button type="button" data-s="all" aria-pressed="true">All 108 issues</button>
+      <button type="button" data-s="medium_plus" aria-pressed="false">Real bugs (78)</button>
+      <button type="button" data-s="never_used_15" aria-pressed="false">15 never-used PRs</button>
+      <button type="button" data-s="low" aria-pressed="false">Minor (30)</button>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Known issues caught</h3><p class="sub" id="bsub"></p><div class="rows" id="bars"></div></div>
+    <div class="card"><h3>/audit, PR by PR</h3><p class="sub">How many of the 30 PRs /audit caught more, the same or fewer issues on.</p><div class="h2h" id="h2h"></div>
+      <div class="key"><span><i style="background:var(--lime)"></i>/audit caught more</span><span><i style="background:#3A3A45"></i>same</span><span><i style="background:#FF6B5E"></i>fewer</span></div></div>
+  </div>
+  <div class="kpis">
+    <div class="card"><b style="color:var(--lime)">141 / 149</b><span>findings the second auditor checked were confirmed real (95%). 3 were wrong and dropped, 5 unclear.</span></div>
+    <div class="card"><b>1.7×</b><span>tokens of a plain review per step: about 259k vs 152k, both including ~120k of fixed agent setup.</span></div>
+    <div class="card"><b>3 m 46 s</b><span>average per step, double-check included, against 1 m 30 s for a plain review.</span></div>
+    <div class="card"><b>2×</b><span>the issues Claude Code's published reviews found on the same PRs (85 vs 42, earlier model).</span></div>
+  </div>
+  <div class="grid2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <div class="card"><h3>By project</h3><p class="sub">Known issues caught, best in each row highlighted.</p><div style="overflow-x:auto"><table class="proj" id="proj"></table></div></div>
+    <div class="card" style="border-left:3px solid var(--lime)"><h3>The honest reading</h3>
+      <p class="mute" style="margin-top:12px">At finding bugs, /audit is as thorough as a careful fresh Claude review. 85 against 83 is a tie within noise, not a win, and on the real bugs the plain review is two ahead.</p>
+      <p class="mute">Where it wins is the review people actually do: Claude told the change is its own work (79% vs 72%), and the published Claude Code reviews (about twice as many).</p>
+      <p class="mute">A benchmark of finished PRs can't measure the rest: the free checks first, the memory across audits, the checked fixes and undo. That's most of the reason to use it.</p>
+      <p style="margin:0"><a href="https://github.com/jordankraev/independent-audit-for-claude-code/tree/main/benchmark">Every report, prompt, judge verdict and script →</a></p></div>
+  </div>
+</div></section>
+
+<style>
+.flowx{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;counter-reset:s;position:relative}
+.flowx li{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 16px 18px;counter-increment:s}
+.flowx li::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#1E1E26;color:var(--ink);font:700 13px var(--mono);margin-bottom:14px}
+.flowx li.hot{border-color:rgba(217,255,67,.55)}.flowx li.hot::before{background:var(--lime);color:#0A0A0D}
+.flowx h3{font-size:16.5px;margin-bottom:8px}.flowx p{font-size:14px;color:var(--mute);margin:0}
+.flowx li:not(:last-child)::after{content:"";position:absolute;top:32px;right:-13px;width:14px;height:2px;background:var(--dim)}
+@media(max-width:1000px){.flowx{grid-template-columns:repeat(3,minmax(0,1fr))}.flowx li:nth-child(3)::after{display:none}}
+@media(max-width:600px){.flowx{grid-template-columns:minmax(0,1fr)}.flowx li::after{display:none}}
+.loop{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px 22px;font-size:14.5px;color:var(--mute)}.loop b{color:var(--ink);font-weight:600}
+</style>
+<section class="band" id="how" style="background:var(--panel2);border-block:1px solid var(--line)"><div class="in">
+  <h2>How one audit runs</h2>
+  <p class="lede" style="margin-top:18px">You type <code>/audit</code>. It picks the right audit by itself and says why in one line: a recheck when fixes are waiting, the free quick check when only styling or text changed, otherwise a step audit, on the stronger model for logins, payments, user data and databases.</p>
+  <ol class="flowx" id="flowx">
+    <li><h3>Snapshot</h3><p>Everything changed since the last audit, new files included, from a private git checkpoint.</p></li>
+    <li><h3>Free checks</h3><p>Your typecheck, lint, tests and build, plus scans for secrets, env files and leftovers. Newly failing? Stop here.</p></li>
+    <li><h3>Fresh auditor</h3><p>Never saw the chat. Gets the step's goal and sweeps every changed line and both ends of what it touches.</p></li>
+    <li><h3>Double-check</h3><p>A second auditor tries to refute each blocker, and the fixes on risky steps. Wrong ones are dropped.</p></li>
+    <li><h3>Verdict</h3><p>PASS, NOTES or FAIL. Findings saved with short IDs, so nothing is reported twice. One "Next:" line.</p></li>
+    <li><h3>Checked fixes</h3><p>Say "Fix all": fixed in stages, blockers first, a separate auditor checks each, and any stage can be undone.</p></li>
+  </ol>
+  <div class="loop"><span><b>Works everywhere Claude Code does:</b> the app, the terminal, the browser and phone sessions.</span><span><b>Stays in your repo:</b> the audit log is committed with your work, so the next session starts where the last audit ended.</span></div>
+</div></section>
+
+<style>
+.cmds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:30px}
+@media(max-width:900px){.cmds{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.cmds{grid-template-columns:minmax(0,1fr)}}
+.cmds div{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--panel)}
+.cmds code{background:none;border:0;padding:0;color:var(--lime);font-size:14px}.cmds p{margin:6px 0 0;font-size:14.5px;color:var(--mute)}
+</style>
+<section class="band" id="commands"><div class="in">
+  <h2>One command, a few options</h2>
+  <div class="cmds">
+    <div><code>/audit</code><p>Picks the right audit by itself. The only command most people need.</p></div>
+    <div><code>/audit menu</code><p>The main options, recommended first.</p></div>
+    <div><code>/audit quick</code><p>Your checks and scans only. No AI review, no cost.</p></div>
+    <div><code>/audit deep</code><p>A step audit on the stronger model.</p></div>
+    <div><code>/audit full</code><p>The whole project by area, plus a check that the parts fit together and match the plan.</p></div>
+    <div><code>/audit ui</code><p>Opens your app at desktop and phone size and checks its pages. Only looks: never clicks or submits.</p></div>
+    <div><code>/audit auto</code><p>Audits each finished step of the plan by itself.</p></div>
+    <div><code>/audit report</code><p>The project's track record, for a handover or a client. Free.</p></div>
+    <div><code>/audit rules · guard · findings</code><p>Project rules checked on every audit, a guard that stops unaudited pushes, and the list of open findings.</p></div>
+  </div>
+</div></section>
+
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-top:28px}
+.tabs button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:500 14.5px Geist,sans-serif;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#0A0A0D}
+.pane{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,32px);margin-top:12px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:22px;counter-reset:n}
+.steps>li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:14px;counter-increment:n}
+.steps>li::before{content:counter(n);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:1px solid var(--lime);color:var(--lime);font:700 13px var(--mono)}
+.steps h3{font-size:17px;margin:5px 0 6px}.steps p{font-size:15px;color:var(--mute);margin:0 0 8px}
+.cmd{display:flex;align-items:stretch;background:#07070A;border:1px solid var(--line);border-radius:10px;margin:6px 0 8px}
+.cmd pre{flex:1;margin:0;padding:12px 14px;font:12.8px/1.6 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.cmd button{flex:none;min-width:72px;border:0;border-left:1px solid var(--line);background:transparent;color:var(--lime);font:600 13px Geist,sans-serif;cursor:pointer;border-radius:0 10px 10px 0}
+.cmd button:hover{background:var(--panel2)}
+.status{font-size:14px;color:var(--lime);min-height:1.4em;margin:8px 0 0}
+.need{font-size:14.5px;color:var(--mute);margin-top:16px}
+</style>
+<section class="band" id="install" style="background:var(--panel2);border-top:1px solid var(--line)"><div class="in">
+  <h2>Install</h2>
+  <p class="lede" style="margin-top:16px">Free and open source (MIT). You need Claude Code, which comes with paid Claude plans, and a project that uses git (no git yet? <code>/audit</code> offers to set it up).</p>
+  <div class="tabs" role="tablist" aria-label="How to install">
+    <button type="button" role="tab" id="t-plug" aria-controls="p-plug" aria-selected="true">Claude Code plugin (recommended)</button>
+    <button type="button" role="tab" id="t-zip" aria-controls="p-zip" aria-selected="false" tabindex="-1">claude.ai skill</button>
+    <button type="button" role="tab" id="t-term" aria-controls="p-term" aria-selected="false" tabindex="-1">Installer</button>
+    <button type="button" role="tab" id="t-web" aria-controls="p-web" aria-selected="false" tabindex="-1">One project only</button>
+  </div>
+  <div class="pane" role="tabpanel" id="p-plug" aria-labelledby="t-plug">
+    <ol class="steps">
+      <li><div><h3>Add the marketplace and install, in Claude Code</h3>
+        <div class="cmd"><pre id="c-p1">/plugin marketplace add jordankraev/independent-audit-for-claude-code</pre><button type="button" data-copy="c-p1">Copy</button></div>
+        <div class="cmd"><pre id="c-p2">/plugin install independent-audit@jordankraev</pre><button type="button" data-copy="c-p2">Copy</button></div></div></li>
+      <li><div><h3>Type <code>/independent-audit:audit</code> in any project</h3><p>Or just say "audit this step". Updates come through <code>/plugin</code>. Prefer the short <code>/audit</code>? Use the installer or the claude.ai skill instead.</p></div></li>
+    </ol>
+  </div>
+  <div class="pane" role="tabpanel" id="p-zip" aria-labelledby="t-zip" hidden>
+    <ol class="steps">
+      <li><div><h3>Download the skill</h3><p>One file, <code>audit-skill.zip</code>, with everything inside.</p><button class="btn p js-dl-zip" type="button">Download audit-skill.zip</button><p class="status js-status-zip" role="status"></p></div></li>
+      <li><div><h3>Add it to your Claude account</h3><p>On <a href="https://claude.ai">claude.ai</a> in a browser: <b>Customize → Skills</b>, press <b>+</b>, then <b>Create skill → Upload a skill</b>, and choose the file. If asked, turn on <b>Code execution and file creation</b>.</p></div></li>
+      <li><div><h3>Type <code>/audit</code> in Claude Code</h3><p>In any project: the app, the terminal, the browser or your phone. Browser and phone sessions commit and push only the audit's own record in <code>.claude/</code>, so the next session can pick up.</p></div></li>
+    </ol>
+  </div>
+  <div class="pane" role="tabpanel" id="p-term" aria-labelledby="t-term" hidden>
+    <ol class="steps">
+      <li><div><h3>Download the installer</h3><p>macOS, Linux, or Windows with WSL or Git Bash.</p><button class="btn p js-dl" type="button">Download installer</button><p class="status js-status" role="status"></p></div></li>
+      <li><div><h3>Run it in Terminal</h3>
+        <div class="cmd"><pre id="c-term">bash "$(ls -t ~/Downloads/audit-for-claude-code*.txt | head -n 1)"</pre><button type="button" data-copy="c-term">Copy</button></div>
+        <p>Or paste into Claude Code: <i>Install the /audit skill: run bash "$(ls -t ~/Downloads/audit-for-claude-code*.txt | head -n 1)" and tell me what it printed.</i> On a Mac without a download: <button class="btn" type="button" id="copy-all" style="min-height:36px;padding:0 14px;font-size:13.5px">Copy installer</button> then run <code>pbpaste | bash</code>.</p></div></li>
+      <li><div><h3>Restart Claude Code, then type <code>/audit</code></h3><p>It works in every project on this computer. <code>/audit menu</code> shows the options and costs nothing.</p></div></li>
+    </ol>
+  </div>
+  <div class="pane" role="tabpanel" id="p-web" aria-labelledby="t-web" hidden>
+    <ol class="steps">
+      <li><div><h3>Download the installer</h3><p>This saves /audit inside one project, committed, so every session on that repository has it, including claude.ai/code in the browser.</p><button class="btn p js-dl" type="button">Download installer</button><p class="status js-status" role="status"></p></div></li>
+      <li><div><h3>Attach it in a session on your project, and paste this</h3>
+        <div class="cmd"><pre id="c-web">Run the attached audit-for-claude-code file with bash and the --project option, then push the commit.</pre><button type="button" data-copy="c-web">Copy</button></div></div></li>
+      <li><div><h3>Start a new session, then type <code>/audit</code></h3><p>Let Claude commit <code>.claude/audit-log.md</code> with your work: it's how each session knows where the last audit ended.</p></div></li>
+    </ol>
+  </div>
+  <details style="margin-top:16px"><summary class="mute" style="cursor:pointer;min-height:44px;display:flex;align-items:center">See what the installer contains</summary><pre id="script-text" style="max-height:420px;overflow:auto;background:#07070A;border:1px solid var(--line);border-radius:10px;padding:14px;font:12px/1.55 var(--mono);color:#CFCCC4"></pre></details>
+</div></section>
+
+<style>
+.faq{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:30px}
+@media(max-width:800px){.faq{grid-template-columns:minmax(0,1fr)}}
+.faq details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:4px 18px}
+.faq summary{cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:center;list-style:none;gap:12px}.faq summary::after{content:"+";margin-left:auto;font:500 20px var(--mono);color:var(--lime)}.faq details[open] summary::after{content:"–"}
+.faq summary::-webkit-details-marker{display:none}.faq p{font-size:15px;color:var(--mute)}
+</style>
+<section class="band" id="faq"><div class="in">
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>Is it better than asking Claude to review?</summary><p>Than a careful, well-prompted review in a fresh session: about the same at finding bugs (79% vs 77% of known issues). Than Claude told the change is its own work, the way "check your work" is usually asked: yes, 79% vs 72%. And it does the parts a one-off review can't: free checks first, memory, checked fixes and undo.</p></details>
+    <details><summary>Is it worth the extra tokens?</summary><p>A step audit costs about 1.7× a plain review because it sweeps every line and double-checks what matters. The free checks often stop a broken step before any AI is spent, styling-only changes get the free quick check, and nothing is reviewed twice. Smaller build steps make cheaper, sharper audits.</p></details>
+    <details><summary>Does it change my code?</summary><p>Never during an audit. It asks "Fix them now?" once. If you say yes, fixes are made in stages, each checked by a separate auditor, and a stage that made things worse can be undone. Files a stage added are moved aside, never deleted.</p></details>
+    <details><summary>Does anything leave my machine?</summary><p>Nothing beyond what Claude Code itself sends. The helpers are plain bash scripts you can read; the secret scan only ever prints file and line, never the value.</p></details>
+    <details><summary>Which projects does it work with?</summary><p>Any git project. It runs whatever typecheck, lint, test and build scripts your project defines, and adds stack checks for npm advisories, Supabase and Cloudflare when it finds them. <code>/audit ui</code> needs Node.</p></details>
+    <details><summary>Which model does it use?</summary><p>Your Claude Code models: Sonnet for ordinary steps, Opus for <code>/audit deep</code> and for steps that touch logins, payments, permissions, user data or database migrations.</p></details>
+  </div>
+</div></section>
+
+<style>
+.foot{border-top:1px solid var(--line);padding:clamp(36px,5vw,64px) max(5vw,16px)}
+.foot .in{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:28px;align-items:end}
+@media(max-width:760px){.foot .in{grid-template-columns:minmax(0,1fr)}}
+.foot .big{font:700 clamp(22px,3vw,30px)/1.2 var(--mono);letter-spacing:-.02em}.foot .big b{color:var(--lime)}
+.foot ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:15px}.foot small{display:block;margin-top:22px;color:var(--mute);font-size:13px}
+</style>
+<footer class="foot"><div class="in">
+  <div><p class="big">Built by Jordan<b>_</b>Kraev</p><p class="mute">Founder and product builder, CTO at xpand. I build products with Claude Code, and I wanted an audit I could trust after every step. If it saves you a bad deploy, a star on GitHub helps others find it.</p></div>
+  <ul>
+    <li><a href="https://jordankraev.com">jordankraev.com</a></li>
+    <li><a href="https://github.com/jordankraev/independent-audit-for-claude-code">github.com/jordankraev/independent-audit-for-claude-code</a></li>
+    <li><a href="https://x.com/0xkentabg">@0xkentabg on X</a></li>
+  </ul>
+</div><div class="in"><small>Version __VERSION__ · updated __UPDATED__ · MIT licence · Benchmark data from Martian's Code Review Bench (MIT). Not affiliated with Anthropic.</small></div></footer>
+
+<script>
+{
+const R={
+ all:{t:"All 108 known issues in 30 PRs",g:108,v:[85,83,78,42]},
+ medium_plus:{t:"The 78 issues rated medium severity and up",g:78,v:[61,63,58,28]},
+ never_used_15:{t:"The 15 PRs never used in any design decision (59 issues)",g:59,v:[49,44,45,22]},
+ low:{t:"The 30 low-severity issues",g:30,v:[24,20,20,14]}};
+const NAMES=["/audit","Plain Claude review, fresh session","Claude checking \"its own\" work","Claude Code published reviews (earlier model)"];
+const COL=["var(--lime)","var(--blue2)","#8E8B84","#3E3E49"];
+const bars=document.getElementById("bars"),bsub=document.getElementById("bsub");
+function show(k){const d=R[k];bsub.textContent=d.t;
+ bars.innerHTML=d.v.map((n,i)=>{const p=Math.round(n/d.g*100);return '<div class="row'+(i?'':' a')+'"><div class="lab"><span>'+NAMES[i]+'</span><b>'+n+'/'+d.g+' · '+p+'%</b></div><div class="track"><div class="fill" style="width:0;background:'+COL[i]+'" data-w="'+p+'"></div></div></div>'}).join("");
+ requestAnimationFrame(()=>requestAnimationFrame(()=>bars.querySelectorAll(".fill").forEach(f=>f.style.width=f.dataset.w+"%")));
+ document.querySelectorAll(".seg button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===k?"true":"false"));}
+document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>show(b.dataset.s)));
+show("all");
+
+const H=[["vs plain fresh review",7,17,6],["vs Claude checking its own work",10,16,4],["vs Claude Code published reviews",19,10,1]];
+document.getElementById("h2h").innerHTML=H.map(h=>{const t=h[1]+h[2]+h[3];return '<div><div class="lab">'+h[0]+'</div><div class="stk">'+
+ '<span style="width:'+h[1]/t*100+'%;background:var(--lime);color:#0A0A0D">'+h[1]+'</span><span style="width:'+h[2]/t*100+'%;background:#3A3A45">'+h[2]+'</span><span style="width:'+h[3]/t*100+'%;background:#FF6B5E;color:#0A0A0D">'+h[3]+'</span></div></div>'}).join("");
+
+const P=[["Cal.com",29,[25,26,20,9]],["Discourse",27,[20,22,22,14]],["Grafana",12,[10,11,11,6]],["Keycloak",18,[13,12,11,6]],["Sentry",22,[17,12,14,7]]];
+document.getElementById("proj").innerHTML='<thead><tr><th>Project</th><th>/audit</th><th>Plain</th><th>Self</th><th>Published</th></tr></thead><tbody>'+
+ P.map(r=>{const m=Math.max(...r[2]);return '<tr><td>'+r[0]+' <span class="mute">('+r[1]+')</span></td>'+r[2].map(n=>'<td'+(n===m?' class="w"':'')+'>'+n+'</td>').join("")+'</tr>'}).join("")+'</tbody>';
+
+const lines=document.querySelectorAll("#log>span");lines.forEach((s,i)=>s.style.animationDelay=(0.25+i*0.22)+"s");
+
+const steps=[...document.querySelectorAll("#flowx li")];let si=0;
+const tick=()=>{steps.forEach((s,i)=>s.classList.toggle("hot",i===si));si=(si+1)%steps.length};
+tick();if(!matchMedia("(prefers-reduced-motion: reduce)").matches)setInterval(tick,1800);
+
+const B64="__B64__";
+const SCRIPT=new TextDecoder("utf-8").decode(Uint8Array.from(atob(B64),c=>c.charCodeAt(0)));
+const ZIP="__ZIP_B64__";
+const FILE="audit-for-claude-code.txt";
+document.getElementById("script-text").textContent=SCRIPT;
+const GH="https://github.com/jordankraev/independent-audit-for-claude-code";
+let downloads,inClaude=!!(window.claude&&typeof window.claude.use==="function");
+if(inClaude)window.claude.use("downloads").then(d=>{downloads=d},()=>{downloads=null});
+function say(sel,m){document.querySelectorAll(sel).forEach(e=>e.textContent=m)}
+function blobSave(name,data,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+function save(name,data,type,sel,ok){
+ if(!inClaude){try{blobSave(name,data,type);say(sel,ok)}catch(e){say(sel,"Download was blocked here. Get it from GitHub: "+GH)}return}
+ if(!downloads){say(sel,"Download isn't available in this view. Get the file from GitHub: "+GH);return}
+ downloads.save({filename:name,data}).then(()=>say(sel,ok),err=>{const c=err&&err.code;
+  say(sel,c==="declined"?"Download cancelled.":c==="rate_limited"?"A save prompt is already open. Try again in a moment.":"Download isn't available here. Get the file from GitHub: "+GH)})}
+document.querySelectorAll(".js-dl").forEach(b=>b.addEventListener("click",()=>save(FILE,SCRIPT,"text/plain",".js-status","Saved to Downloads. Now do step 2.")));
+document.querySelectorAll(".js-dl-zip").forEach(b=>b.addEventListener("click",()=>save("audit-skill.zip",Uint8Array.from(atob(ZIP),c=>c.charCodeAt(0)),"application/zip",".js-status-zip","Saved. Now do step 2.")));
+
+function copyText(t,ok,no){try{navigator.clipboard.writeText(t).then(ok,no)}catch(e){no()}}
+function selectEl(el){const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r)}
+document.querySelectorAll("[data-copy]").forEach(b=>b.addEventListener("click",()=>{const el=document.getElementById(b.dataset.copy);
+ copyText(el.textContent,()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1500)},()=>{selectEl(el);b.textContent="Selected"})}));
+document.getElementById("copy-all").addEventListener("click",()=>copyText(SCRIPT,()=>say(".js-status","Installer copied. Open Terminal and run pbpaste | bash."),()=>{const d=document.querySelector("#install details");d.open=true;selectEl(document.getElementById("script-text"));say(".js-status","Copy was blocked here, so the installer is selected below. Press Cmd+C.")}));
+
+const tabs=[...document.querySelectorAll('[role="tab"]')];
+function pick(t,f){tabs.forEach(x=>{const on=x===t;x.setAttribute("aria-selected",on);x.tabIndex=on?0:-1;document.getElementById(x.getAttribute("aria-controls")).hidden=!on});if(f)t.focus();try{localStorage.setItem("ia-tab",t.id)}catch(e){}}
+tabs.forEach((t,i)=>{t.addEventListener("click",()=>pick(t));t.addEventListener("keydown",e=>{const n=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0;if(n){e.preventDefault();pick(tabs[(i+n+tabs.length)%tabs.length],true)}})});
+try{const s=document.getElementById(localStorage.getItem("ia-tab")||"");if(s&&tabs.includes(s))pick(s)}catch(e){}
+}
+</script>
+</body>
+</html>

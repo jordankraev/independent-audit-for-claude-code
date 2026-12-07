@@ -1,0 +1,970 @@
+[
+ {
+  "pr": 44,
+  "title": "Optimize header layout performance with flexbox mixins",
+  "golden": [
+   {
+    "id": "g44_0",
+    "comment": "Mixing float: left with flexbox causes layout issues. Further this PR removes the float-based right alignment for .d-header .panel, which may cause the login panel in the non-Ember/noscript header (where .panel is nested inside .row and not a flex item) to stack under the title instead of remaining right-aligned."
+   },
+   {
+    "id": "g44_1",
+    "comment": "-ms-align-items never existed in any version of IE/Edge; the correct legacy property is -ms-flex-align."
+   },
+   {
+    "id": "g44_2",
+    "comment": "-webkit-box-ordinal-group and -moz-box-ordinal-group require values starting from 1, not 0. If $val is 0, this will cause incorrect rendering in older browsers, leading to layout issues."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "Mobile layout regression: The padding on `.small-action-desc` changed from `0.5em 0 0.5em 4em` to `0 1.5%`, but `mobile/topic-post.scss:521` still has `margin-left: -40px` on `.custom-message`. That negative margin was designed to offset the old ~64px left padding; with only ~4.8px of padding on a 320px mobile viewport, the custom-message now overflows ~35px past the left edge of its container"
+    },
+    {
+     "id": "W2",
+     "text": "`.contents` in header.hbs still has the `clearfix` class, whose `::before`/`::after` pseudo-elements become unnecessary flex items when the container is `display: flex` \u2014 the `clear: both` on `::after` is a no-op in flex context"
+    },
+    {
+     "id": "W3",
+     "text": "`@include order(2)` on `.extra-info-wrapper` (topic.scss:29) is dead CSS because `.extra-info-wrapper` is a grandchild of the flex container (Ember wraps `header-extra-info` in a `div.ember-view`), and `order` only applies to direct children"
+    },
+    {
+     "id": "W4",
+     "text": "`-ms-align-items` on line 121 is not a valid CSS property (the correct `-ms-flex-align` is already on line 120, making this dead code)"
+    },
+    {
+     "id": "W5",
+     "text": "The `order` mixin passes `$val` directly to `-webkit-box-ordinal-group` and `-moz-box-ordinal-group`, but these legacy properties use 1-based indexing while CSS `order` is 0-based \u2014 the mixin should pass `$val + 1` for correct behavior"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "app/assets/stylesheets/common/base/topic-post.scss:264 (.small-action flex) / :279 (.small-action-desc): .small-action becomes a flex row, but .small-action-desc is not given flex:1 or a width. It now shrink-wraps its content. The delete/edit buttons inside it are `float: right` (topic-post.scss:~308), so they land at the right edge of the shrink-wrapped box instead of the right edge of the row. The avatar and description layout also changes. This is a visual regression in small-action posts (for example \"closed\", \"pinned\" and time-gap rows)."
+    },
+    {
+     "id": "X2",
+     "text": "app/assets/stylesheets/common/base/topic-post.scss:280 (padding: 0 1.5%) together with removed `margin-top`/`padding-top`: the old fixed 4em left indent and the 5px/4px vertical offsets are replaced by a percentage padding. It no longer lines up with the avatar column, and the spacing now depends on the container width. mobile/topic-post.scss:516-523 still carries compensating hacks written for the old layout (`.custom-message { margin-left: -40px }` and `p { padding-top: 0 }`). They were not updated, so on mobile the custom message is pulled 40px left of its new position and probably overlaps or clips. desktop/topic-post.scss:730 still hard-codes `.small-action { width: 755px }`, and `clear: both` is now meaningless on a flex container."
+    },
+    {
+     "id": "X3",
+     "text": "app/assets/stylesheets/common/foundation/mixins.scss:~118 (@mixin align-items): the `-ms-align-items` property does not exist, so it is dead and invalid CSS. The value is passed straight through to the legacy `-webkit-box-align` and `-ms-flex-align` properties. Those take different keywords (start/end instead of flex-start/flex-end), so any future `align-items(flex-start)` or `flex-end` silently breaks on old browsers. The block also has trailing whitespace."
+    },
+    {
+     "id": "X4",
+     "text": "app/assets/stylesheets/common/base/header.scss:14-19 and app/assets/javascripts/discourse/templates/header.hbs:3 (`<div class='contents clearfix'>`): `.contents` is now a flex container but still has the `clearfix` class. Its `::before`/`::after` pseudo-elements become anonymous flex items. They are zero-width but they take part in layout, and with margin-left:auto/order they can affect spacing. The clearfix is unnecessary now. Also, `.title` (the home-logo component, classNames [\"title\"]) lost its `float: left` and gets no explicit order or flex rule. The `.valign-helper { height: 100%; display: inline-block }` hack inside it is now redundant and may mis-size inside the flex item."
+    },
+    {
+     "id": "X5",
+     "text": "app/assets/stylesheets/common/base/header.scss:35-40 (.panel `margin-left: auto`, `order(3)`) and common/base/topic.scss:29-31 (.extra-info-wrapper `order(2)`): the ordering relies on `.extra-info-wrapper` being a flex item of `.contents`, but nothing gives it `flex: 1` or `min-width: 0`/a max-width. The wrapper sits in the DOM after .panel, so the right-aligned panel's auto margin and the docked-header topic title now compete for space. A long title is truncated with ellipsis only because of overflow:hidden in desktop/topic-post.scss. It can squeeze the title to nothing or push the panel icons. The old float layout used the `.title-wrapper { width: 90% }` rule, which no longer fits this model. The mobile stylesheet (mobile/header.scss:12 `.title {max-width:130px; height:39px; overflow:hidden}`) was not reviewed or adapted for the new flex container."
+    },
+    {
+     "id": "X6",
+     "text": "app/assets/stylesheets/common/base/topic.scss:29-36 (removed `.badge-wrapper.bullet { margin-top: 5px }` and added `line-height: 1.5`): the margin-top removal is unrelated to the flex change and shifts the category badge up by 5px. It only works if the new `line-height: 1.5` and the floated `.badge-wrapper` happen to compensate. The line-height is inherited by `.extra-info h1`, which sets its own line-height, so the docked-header title's vertical metrics change in an uncontrolled way. The `.extra-info.two-rows` layout in desktop/topic-post.scss assumes the old line-heights."
+    },
+    {
+     "id": "X7",
+     "text": "app/assets/stylesheets/common/components/badges.css.scss:55-58 (.badge-wrapper.bullet): `display: inline-flex` and `align-items: baseline` are replaced by the prefixed mixins. The mixin's `-webkit-box-align: baseline` and `display: -webkit-inline-box` (old 2009 syntax) change behaviour on old WebKit. In the old spec, `-webkit-inline-box` makes children lay out in a way that ignores `align-items: baseline`/wrapping. This is a behaviour change for a rule that previously worked in all modern browsers, and the PR adds lots of dead vendor-prefix CSS to every stylesheet that includes the mixins. That conflicts with the PR title's claim of a \"performance optimization\". No measurement or reason is given, and the extra declarations only increase CSS size."
+    },
+    {
+     "id": "X8",
+     "text": "app/assets/stylesheets/common/foundation/mixins.scss:~96-130 (new mixins): the old `-webkit-box`/`-moz-box` `display` values are declared before the standards ones. The legacy box model also needs `-webkit-box-orient`/`-webkit-box-flex` to behave like the standard layout. The `flexbox()` mixin does not set them, so on browsers that only support the 2009 syntax the header and small-action rows will not lay out as intended, and the \"all prefixes\" goal is only half done. The new mixins are also not covered by any test or visual check. This PR changes only CSS and has no regression coverage for header or small-action rendering."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[layout] app/assets/stylesheets/mobile/topic-post.scss:516-523 (interacts with common/base/topic-post.scss:279-280) \u2014 The mobile `.small-action .small-action-desc .custom-message { margin-left: -40px }` compensated for the old `padding-left: 4em` on `.small-action-desc`. This change replaced that padding with `padding: 0 1.5%` and did not touch the mobile override. Scenario: on mobile, a small action that has a custom message (`post.cooked`, small-action.hbs:14) now has its message pulled about 40px left of its container. It overlaps the icon or avatar, or is cut off at the screen edge. Fix: remove or adjust the negative margin in mobile/topic-post.scss. The same file's `.small-action.time-gap .topic-avatar { margin-top: -5px }` (line 530) was also tuned for the old layout and now offsets the centred item."
+    },
+    {
+     "id": "Y2",
+     "text": "[layout] app/assets/stylesheets/common/base/header.scss:16-19 and :35-39, with templates/header.hbs:2,5,77 and desktop/topic-post.scss:518 [unverified, needs a browser] \u2014 `.contents` is now a flex row, and the `.title`, `.panel` and `.extra-info-wrapper` children all keep the default `flex-shrink: 1`. `.extra-info-wrapper` has `overflow: hidden` on desktop, so its min-width is 0. The panel is a shrinkable flex item whose children are floats, so its min-content width is only its widest float. Scenario: on a topic page with a long title, the extra-info block can take its full content width and the panel is squeezed. The header icons then wrap onto several rows instead of the title being clipped. Fix: set `flex-shrink: 0` on `.panel` and `.title`, and let the extra-info block take the shrinking."
+    },
+    {
+     "id": "Y3",
+     "text": "[accessibility] app/assets/stylesheets/common/base/header.scss:39 and common/base/topic.scss:30 \u2014 `order` puts `.extra-info-wrapper` (order 2) and then `.panel` (order 3) after the logo. In the DOM (header.hbs) the panel comes before the extra-info block. Scenario: keyboard and screen-reader order (logo, header icons, topic title link) no longer matches the visual order (logo, topic title, icons). Fix: reorder the markup, or accept this and say so."
+    },
+    {
+     "id": "Y4",
+     "text": "app/assets/stylesheets/common/foundation/mixins.scss:117-122 \u2014 The `align-items` mixin passes the same value to the old-syntax `-webkit-box-align` and `-ms-flex-align`. Those only accept `start`/`end`/`center`/`baseline`/`stretch`, so `flex-start` or `flex-end` would be dropped silently in those browsers. `-ms-align-items` (line 121) is not a real property. Only `center` and `baseline` are used today, so nothing breaks now."
+    },
+    {
+     "id": "Y5",
+     "text": "app/assets/stylesheets/common/foundation/mixins.scss:121 \u2014 Trailing whitespace after `-ms-flex-align: $alignment;` (and the 4-space indent differs from the other mixins)."
+    },
+    {
+     "id": "Y6",
+     "text": "app/assets/stylesheets/common/base/topic.scss:30-32 \u2014 `order(2)` and `line-height: 1.5` are added to `.extra-info-wrapper`, which is outside `.d-header .contents`. `order` is harmless elsewhere, but `line-height: 1.5` is an unrelated visual change, and it is not mentioned in the goal. It also replaces the `margin-top: 5px` on `.badge-wrapper.bullet` that was removed."
+    },
+    {
+     "id": "Y7",
+     "text": "app/assets/stylesheets/common/base/header.scss:16-19 \u2014 `.contents` still has the `clearfix` class in header.hbs:2. Its `:before` and `:after` (`display: table`) are now zero-width anonymous flex items, and the clearfix no longer does anything for the flex row. Harmless leftover; the class could be dropped."
+    },
+    {
+     "id": "Y8",
+     "text": "app/assets/stylesheets/common/base/topic-post.scss:268-270 \u2014 `.topic-avatar` still has `float: left` inside the new flex container. Floats are ignored on flex items, so this is now dead."
+    },
+    {
+     "id": "Y9",
+     "text": "app/assets/stylesheets/mobile/topic-post.scss:517-519 \u2014 `.small-action-desc p { padding-top: 0 }` is now redundant, since the common rule removed `> p { padding-top: 4px }`."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "app/assets/stylesheets/mobile/topic-post.scss:520: The mobile rule `.small-action .small-action-desc .custom-message { margin-left: -40px }` was written to cancel the old `padding-left: 4em` on `.small-action-desc`. This change cut that padding to `0 1.5%` (common/base/topic-post.scss:280) and left the mobile rule alone. Custom messages on small actions (close, archive, split and similar) are now pulled about 40px to the left. They overlap the action icon or run off the screen edge. The mobile `p { padding-top: 0 }` at line 518 is also stale now that the common `padding-top` is gone."
+    },
+    {
+     "id": "Z2",
+     "text": "app/assets/stylesheets/common/base/topic-post.scss:280: `.small-action` is now a flex container, but `.small-action-desc` has no `flex: 1` or width. The desc shrink-wraps its text. Its floated children (the delete and edit buttons, `float: right` at line 309) now sit right after the text. Before, they sat at the right edge of the 755px row. The `float: left` on `.topic-avatar` (line 270) and on `.avatar` (line 298) is dead or misleading in a flex layout. The icon also has no fixed gap to the text now, only 1.5% padding after a 45px icon."
+    },
+    {
+     "id": "Z3",
+     "text": "app/assets/stylesheets/common/base/topic-post.scss:265: `align-items: center` on `.small-action` changes the layout for small actions that carry a custom message. The icon used to sit at the top. It is now vertically centred against the whole description plus the multi-line `.custom-message`. The mobile `.small-action.time-gap .topic-avatar { margin-top: -5px }` (mobile/topic-post.scss:531) and `.time-gap .topic-avatar` margins (mobile/topic-post.scss:10) were tuned for the old float layout and now shift the icon off-centre. The removed paddings and margins (`padding: 0.5em 0`, `margin-top: 5px`, `padding-top: 4px`, `p margin 5px`) also change the row height and spacing. None of this was checked on mobile."
+    },
+    {
+     "id": "Z4",
+     "text": "app/assets/stylesheets/common/base/topic.scss:30: `.extra-info-wrapper` gets `line-height: 1.5`, and the `.badge-wrapper.bullet { margin-top: 5px }` rule is removed. The title `h1` still has `margin: 5px 0 0 0` and `line-height: 1.3em` (desktop/topic-post.scss:543-545). The category bullet in the docked header loses its 5px offset and no longer lines up with the title text. The `line-height` change is unrelated to the flexbox refactor and shifts the two-row header (`.extra-info.two-rows` sets its own `line-height: 1.1em`)."
+    },
+    {
+     "id": "Z5",
+     "text": "app/assets/stylesheets/common/base/header.scss:17: `.contents` is now a flex container, but `header.hbs` still gives it the `clearfix` class (header.hbs:2). The `::before` and `::after` pseudo-elements therefore become extra flex items, each with `order: 0`. This is harmless in current browsers, but the layout depends on those items having zero width. Other `.contents` children also still use floats (`.login-button`, `.icons`, `.fa-home` and others), which are no-ops for flex items. `.extra-info-wrapper` is moved with `order: 2` but not given `flex: 1` or `min-width: 0`. Its `overflow: hidden` currently stops it overflowing. The `.title` float was removed, so the mobile `.title { max-width: 130px; overflow: hidden }` in mobile/header.scss:12 now acts on a flex item. Nothing was done to confirm the header renders the same on desktop or mobile."
+    },
+    {
+     "id": "Z6",
+     "text": "app/assets/stylesheets/common/base/header.scss:37: `margin-left: auto` is used to right-align `.panel`, but the mixins also emit the old `display: -webkit-box` and `display: -moz-box` syntaxes. Those do not support auto margins, so the right alignment fails in those fallback browsers. The `order` mixin maps to `box-ordinal-group`, where unordered items default to group 1. The sibling `.title`, the pseudo-elements and `.panel` therefore do not map cleanly to the new `order` default of 0. The legacy fallbacks are partly broken, which undercuts the \"performance/compat\" purpose of the mixins."
+    },
+    {
+     "id": "Z7",
+     "text": "app/assets/stylesheets/common/foundation/mixins.scss:121: `-ms-align-items` is not a real CSS property, so it is dead output. `-webkit-box-align: $alignment` and `-ms-flex-align` only accept `start`, `end`, `center`, `baseline` and `stretch`. Any future `@include align-items(flex-start)` or `flex-end` emits invalid declarations in the legacy properties. The `@mixin align-items` line also has trailing whitespace and inconsistent 4-space indentation, unlike the other mixins."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 46,
+  "title": "feat: add calendar cache status and actions (#22532)",
+  "golden": [
+   {
+    "id": "g46_0",
+    "comment": "The updateManyByCredentialId call uses an empty data object, which prevents Prisma's @updatedAt decorator from updating the updatedAt timestamp. This results in inaccurate cache status tracking, as the timestamp isn't updated when the cache is refreshed. To fix this, explicitly set the updatedAt field."
+   },
+   {
+    "id": "g46_1",
+    "comment": "logic: macOS-specific sed syntax with empty string after -i flag will fail on Linux systems"
+   },
+   {
+    "id": "g46_2",
+    "comment": "Throwing a generic Error for authentication failures results in a 500 response in tRPC. Instead, it should return a structured TRPCError with an appropriate code, such as FORBIDDEN, to accurately reflect the error type."
+   },
+   {
+    "id": "g46_3",
+    "comment": "Date is formatted with hardcoded 'en-US' locale instead of using the user's locale from useLocale, which can lead to incorrect date representation for users in different locales."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "packages/features/apps/components/CredentialActionsDropdown.tsx:42-46 - The deleteCache mutation's onSuccess only calls the optional `onSuccess` prop (the wrapper's `props.onChanged`, which is often undefined). It never invalidates `viewer.calendars.connectedCalendars`. The disconnect mutation does invalidate it in onSettled. So after \"Delete cached data\" succeeds, the UI keeps showing the old \"Last updated\" timestamp and the delete action, as if the cache still existed, until something else refetches."
+    },
+    {
+     "id": "W2",
+     "text": "packages/app-store/googlecalendar/lib/CalendarService.ts:1024 (and packages/lib/server/repository/selectedCalendar.ts:400) - `updateManyByCredentialId(this.credential.id, {})` is meant to bump `SelectedCalendar.updatedAt`, but Prisma skips the write and does not apply `@updatedAt` when the update data is empty. The call is therefore a no-op that only costs an extra query on every cache refresh (including webhook-driven ones). Nothing reads `SelectedCalendar.updatedAt` anyway. The helper also takes `Prisma.SelectedCalendarUpdateInput`, which includes relation fields, where updateMany expects `SelectedCalendarUpdateManyMutationInput`."
+    },
+    {
+     "id": "W3",
+     "text": "packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts:27-35 - Cache status is looked up by `calendar.credentialId`. For delegation-credential calendars that id is the in-memory placeholder (-1), but their cache rows are stored under the real DB credential id, or are found by userId. So the cache status and the delete-cache action never appear for delegation users even when they have a cache. If an id did match, deleteCache (which looks up `credential.id = -1`) would fail."
+    },
+    {
+     "id": "W4",
+     "text": "packages/features/calendar-cache/calendar-cache.repository.ts:174-186 - `getCacheStatusByCredentialIds` takes `_max(updatedAt)` over all CalendarCache rows, including expired ones (`expiresAt < now`). Expired entries are never used, but the UI still reports a cache with a \"Last updated\" time and offers to delete it. The handler also creates `CalendarCacheRepository` directly, so this extra query runs even when the calendar-cache feature is disabled and the mock repository should be used."
+    },
+    {
+     "id": "W5",
+     "text": "packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:9 - `DEFAULT NOW()` backfills every existing cache row with the migration time. Until each row is rewritten, the new \"Last updated\" status shows the deploy time instead of when the data was really fetched. The leftover Prisma warning comment in the migration says the column has no default, which is wrong."
+    },
+    {
+     "id": "W6",
+     "text": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:25 - When the credential is missing or belongs to someone else, the handler throws a plain `Error`. tRPC turns this into a 500 INTERNAL_SERVER_ERROR (logged as a server error) rather than a TRPCError NOT_FOUND/FORBIDDEN. The handler also skips the cache repository/feature-flag layer and does not check that the credential is a Google Calendar credential."
+    },
+    {
+     "id": "W7",
+     "text": "packages/features/apps/components/CredentialActionsDropdown.tsx:89 - The timestamp is formatted with a hard-coded `Intl.DateTimeFormat(\"en-US\")`. It ignores the user's locale and 12/24h time-format setting, so every user sees a US-style date inside otherwise translated text."
+    },
+    {
+     "id": "W8",
+     "text": "packages/features/apps/components/CredentialActionsDropdown.tsx:84 - The \"Cache Status\" info block is wrapped in a focusable `DropdownMenuItem` that does nothing. Keyboard and screen-reader users land on a menu item with no action, and selecting it just closes the menu."
+    },
+    {
+     "id": "W9",
+     "text": "packages/features/apps/components/CredentialActionsDropdown.tsx:5 - The component imports `@calcom/platform-constants`, which is not a declared dependency of `@calcom/features`. It only resolves through workspace hoisting, and no other file in features imports it."
+    },
+    {
+     "id": "W10",
+     "text": "packages/lib/server/repository/user.ts:899-900 (and packages/lib/getConnectedDestinationCalendars.ts:21-28) - `updatedAt` and `googleChannelId` are added to the session-user selectedCalendars select and made required in `UserWithCalendars`, but nothing uses them. Every authenticated request now loads extra columns, and every other caller that builds a `UserWithCalendars` (API v1/v2) must now supply fields that are never read."
+    },
+    {
+     "id": "W11",
+     "text": "scripts/test-gcal-webhooks.sh:68 - `sed -i ''` is BSD/macOS-only syntax. With GNU sed on Linux, `''` is taken as the script and the real expression as a file name, so updating an existing GOOGLE_WEBHOOK_URL fails."
+    },
+    {
+     "id": "W12",
+     "text": "scripts/test-gcal-webhooks.sh:5 - `ENV_FILE=\"../.env\"` is relative to the current working directory, not the script's location. Run from the repo root (`./scripts/test-gcal-webhooks.sh`), the script creates and edits a `.env` outside the repository."
+    },
+    {
+     "id": "W13",
+     "text": "scripts/test-gcal-webhooks.sh:30 - When a tmole process is already running, the URL is taken from /tmp/tmole.log, which may be stale, may come from another session, or may not exist if that tmole was not started by this script. The script can then write a dead tunnel URL to the env file."
+    },
+    {
+     "id": "W14",
+     "text": "scripts/test-gcal-webhooks.sh:17,49,58 - `cleanup` always does `exit 0`, so failures (rate limit hit, URL not found) exit with success status."
+    },
+    {
+     "id": "W15",
+     "text": "apps/web/package.json:11 - `dev:cron` changes from `ts-node` (a declared devDependency) to `npx tsx`. `tsx` is not a dependency, so `npx` downloads an unpinned package from the registry at run time, which is non-reproducible and a supply-chain risk. The change is also unrelated to this PR."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "packages/app-store/googlecalendar/lib/CalendarService.ts:1024 - `SelectedCalendarRepository.updateManyByCredentialId(this.credential.id, {})` is meant to bump `SelectedCalendar.updatedAt`, but Prisma only adds `@updatedAt` values when the update data is not empty. An `updateMany` with `{}` writes nothing, so the timestamp never changes. It also runs an extra DB call after every cache refresh (webhook and cron), and nothing reads the result: the UI uses `CalendarCache.updatedAt` from `getCacheStatusByCredentialIds`. The line is dead weight at best and misleading at worst."
+    },
+    {
+     "id": "X2",
+     "text": "packages/lib/server/repository/selectedCalendar.ts:400 - `updateManyByCredentialId` types `data` as `Prisma.SelectedCalendarUpdateInput`, which includes relation fields (`user`, `credential`, `eventType`, ...). `prisma.selectedCalendar.updateMany` only accepts `SelectedCalendarUpdateManyMutationInput | SelectedCalendarUncheckedUpdateManyInput`, so this is a type error (type-check/build breaks), and the helper would reject any nested relation write at runtime anyway."
+    },
+    {
+     "id": "X3",
+     "text": "packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:25 - The handler throws a plain `Error` when the credential is missing or not owned by the user. tRPC turns that into a 500 INTERNAL_SERVER_ERROR instead of a NOT_FOUND/FORBIDDEN `TRPCError`, so an authorization failure looks like a server crash. The handler also queries prisma directly instead of using the existing `CalendarCacheRepository.deleteManyByCredential`, which duplicates logic."
+    },
+    {
+     "id": "X4",
+     "text": "packages/features/apps/components/CredentialActionsDropdown.tsx:42-45 - After a successful cache delete, the mutation only calls the optional `onSuccess` prop and never invalidates `viewer.calendars.connectedCalendars`, unlike the disconnect mutation in the same file. In `EventAdvancedTab` the wrapper gets no `onChanged`, so after a delete the dropdown keeps showing the old \"Last updated\" time and the \"Delete cached data\" action for a cache that no longer exists."
+    },
+    {
+     "id": "X5",
+     "text": "packages/features/apps/components/CredentialActionsDropdown.tsx:89 - The cache timestamp is formatted with a hardcoded `Intl.DateTimeFormat(\"en-US\", ...)`. It ignores the user's locale and 12h/24h time-format setting (the string is localized but the date is not), and it uses hardcoded `text-gray-*` colors instead of the design tokens used elsewhere."
+    },
+    {
+     "id": "X6",
+     "text": "packages/features/calendar-cache/calendar-cache.repository.ts:174-185 - `getCacheStatusByCredentialIds` takes `_max(updatedAt)` over all cache rows with no `expiresAt` filter. Expired cache entries still count, so the UI reports a cache \"Last updated\" and offers to delete it when no valid cache is in use. Also, after the migration every legacy row gets `updatedAt = NOW()` at migration time (migration.sql), so the shown \"last updated\" time is the deploy time, not when the cache was really refreshed."
+    },
+    {
+     "id": "X7",
+     "text": "packages/lib/getConnectedDestinationCalendars.ts:23,27 - `UserWithCalendars` now requires `updatedAt` and `googleChannelId` on every selected calendar, and `packages/lib/server/repository/user.ts` selects them, but nothing in `getConnectedDestinationCalendars` reads them. This tightens the public type for all callers (API v1/v2, platform libraries) with no benefit. It is unused scope creep."
+    },
+    {
+     "id": "X8",
+     "text": "scripts/test-gcal-webhooks.sh:68 - `sed -i '' -E ...` is BSD/macOS-only syntax. With GNU sed (Linux/CI), `''` is read as the script and the substitution as a filename, so updating an existing `GOOGLE_WEBHOOK_URL` fails. Also, `ENV_FILE=\"../.env\"` (line 5) depends on the current directory: run from the repo root, it edits or creates a `.env` outside the repo. The script, and the unrelated `dev:cron` change in apps/web/package.json:11 (ts-node to `npx tsx`), are outside this feature's scope."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "Multi-layer feature (17 files, DB migration, new data-deletion endpoint, UI component replacement) was developed without end-to-end testing against a real Google Calendar integration"
+    },
+    {
+     "id": "Y2",
+     "text": "The updateManyByCredentialId method is called with empty data {} relying on Prisma @updatedAt to auto-touch the timestamp, which could be confusing to future maintainers"
+    },
+    {
+     "id": "Y3",
+     "text": "No tests were added for the new tRPC endpoint or repository method"
+    },
+    {
+     "id": "Y4",
+     "text": "The conditional rendering logic in CredentialActionsDropdown changes behavior for delegation credentials - they now render nothing or a cache-only dropdown if cache exists, which should be verified as intentional"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "[broken-flow] packages/features/apps/components/CredentialActionsDropdown.tsx:42 \u2014 deleteCache mutation never invalidates `viewer.calendars.connectedCalendars`; it relies only on the optional `onSuccess` prop. Scenario: on the event type Advanced tab (packages/features/eventtypes/components/tabs/advanced/EventAdvancedTab.tsx:372) the wrapper is rendered without `onChanged`, so after \"Delete cached data\" succeeds the dropdown keeps showing \"Cache Status / Last updated: \u2026\" and still offers deletion of a cache that no longer exists (until a reload). Fix: add `onSettled: () => utils.viewer.calendars.connectedCalendars.invalidate()` to the deleteCache mutation like the disconnect mutation has."
+    },
+    {
+     "id": "Z2",
+     "text": "[i18n] packages/features/apps/components/CredentialActionsDropdown.tsx:89 \u2014 the timestamp is formatted with a hardcoded `\"en-US\"` locale and the browser time zone. Scenario: a user with German/French locale sees \"7/15/25, 4:06 PM\" (month/day order) inside an otherwise translated string, which reads as the wrong date for day/month locales. Fix: use the user's locale from `useLocale()` (`i18n.language`)."
+    },
+    {
+     "id": "Z3",
+     "text": "[config] scripts/test-gcal-webhooks.sh:68 \u2014 `sed -i '' -E ...` is BSD/macOS syntax. Scenario: on Linux GNU sed treats `''` as the script and the substitution string as a filename, so the existing `GOOGLE_WEBHOOK_URL` line is not updated, yet the script still prints \"\u2705 Updated GOOGLE_WEBHOOK_URL\". Fix: detect the platform or use `sed -i.bak` + remove the backup."
+    },
+    {
+     "id": "Z4",
+     "text": "[config] scripts/test-gcal-webhooks.sh:5 \u2014 `ENV_FILE=\"../.env\"` is relative to the current directory, not the script. Scenario: running `./scripts/test-gcal-webhooks.sh` from the repo root creates/edits a `.env` in the repo's parent directory and the app never sees the new webhook URL. Fix: resolve relative to `$(dirname \"$0\")`."
+    },
+    {
+     "id": "Z5",
+     "text": "[leftover] packages/lib/server/repository/user.ts:899-900 and packages/lib/getConnectedDestinationCalendars.ts:21-28 \u2014 `updatedAt` and `googleChannelId` added to the session user's selectedCalendars select and to `UserWithCalendars`, but nothing reads them."
+    },
+    {
+     "id": "Z6",
+     "text": "[scope-creep] packages/lib/server/repository/selectedCalendar.ts:260 \u2014 unrelated rewrite of `findMany` dropping the `satisfies Prisma.SelectedCalendarFindManyArgs` check."
+    },
+    {
+     "id": "Z7",
+     "text": "[other] packages/prisma/migrations/20250715160635_add_calendar_cache_updated_at/migration.sql:1-6 \u2014 generated warning says the NOT NULL column \"is not possible if the table is not empty\", which is untrue now that a DEFAULT is supplied."
+    },
+    {
+     "id": "Z8",
+     "text": "[scope-creep] scripts/test-gcal-webhooks.sh \u2014 dev tunnel helper is unrelated to the cache status/actions goal."
+    },
+    {
+     "id": "Z9",
+     "text": "[leftover] packages/features/calendar-cache/calendar-cache.repository.mock.ts:27 \u2014 `getCacheStatusByCredentialIds` mock is never reached because the only caller builds the real repository (see FIX 6)."
+    },
+    {
+     "id": "Z10",
+     "text": "[other] packages/app-store/googlecalendar/lib/CalendarService.ts:1024 \u2014 `updateManyByCredentialId(this.credential.id, {})` passes empty data; Prisma only sets `@updatedAt` fields when the update has at least one field, so this is very likely a no-op that never bumps `SelectedCalendar.updatedAt` [unverified: no node_modules to confirm the Prisma 5 engine behaviour]. Nothing in the change (or the repo) reads `SelectedCalendar.updatedAt` either \u2014 the UI uses `CalendarCache.updatedAt`. Scenario: every webhook-driven cache refresh does an extra write that achieves nothing, and if that write throws, `fetchAvailabilityAndSetCache` (called from googlecalendar/api/webhook.ts:46) now fails after the cache was already set, returning an error to Google. Fix: drop the call, or pass `{ updatedAt: new Date() }` and wrap it so its failure doesn't fail the refresh."
+    },
+    {
+     "id": "Z11",
+     "text": "[error-handling] packages/trpc/server/routers/viewer/calendars/deleteCache.handler.ts:25 \u2014 a missing/foreign credential throws a plain `Error`, which tRPC turns into a 500 INTERNAL_SERVER_ERROR. Scenario: any request for a credential the user doesn't own is logged/alerted as a server crash rather than a 404/403. Fix: `throw new TRPCError({ code: \"NOT_FOUND\", ... })`."
+    },
+    {
+     "id": "Z12",
+     "text": "[other] packages/features/calendar-cache/calendar-cache.repository.ts:174 \u2014 cache status is `_max(updatedAt)` over all rows for the credential, including rows whose `expiresAt` has passed (the read path at lines 112/127 ignores those). Scenario: a credential whose cache entries have all expired still shows \"Cache Status \u2014 Last updated: <old time>\", implying availability is served from cache when it is not. Fix: add `expiresAt: { gte: new Date() }` to the `where`."
+    },
+    {
+     "id": "Z13",
+     "text": "[other] packages/trpc/server/routers/viewer/calendars/connectedCalendars.handler.ts:28 \u2014 instantiates the concrete `CalendarCacheRepository` directly instead of going through `CalendarCache.init` (which returns the mock when the calendar-cache feature is disabled), so the new mock method is never used. Scenario: for a user/team with the calendar-cache feature off but leftover CalendarCache rows, the settings page still shows a cache status and delete action for a cache that isn't in use. Fix: obtain the repository the same way the rest of the feature does."
+    },
+    {
+     "id": "Z14",
+     "text": "[scope-creep] apps/web/package.json:11 \u2014 `dev:cron` switched from `ts-node` to `npx tsx`, unrelated to the goal; `tsx` is not a declared dependency (only `ts-node` is, apps/web/package.json:196). Scenario: `yarn dev:cron` now downloads an unpinned `tsx` from npm at run time (or fails offline). Fix: revert, or add `tsx` as a devDependency in a separate change."
+    },
+    {
+     "id": "Z15",
+     "text": "[error-handling] scripts/test-gcal-webhooks.sh:17 \u2014 `cleanup` always `exit 0`, including on the \"Failed to extract Tunnelmole URL\" and rate-limit paths. Scenario: a caller/CI chaining this script sees success when no tunnel was set up. Fix: pass an exit code into cleanup and exit 1 on failure paths."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 47,
+  "title": "OAuth credential sync and app integration enhancements",
+  "golden": [
+   {
+    "id": "g47_0",
+    "comment": "The parseRefreshTokenResponse function incorrectly sets refresh_token to the hardcoded string 'refresh_token' when it's missing from the OAuth refresh token response. This invalidates the token, breaking subsequent token refreshes and causing authentication failures."
+   },
+   {
+    "id": "g47_1",
+    "comment": "The Zod schema in parseRefreshTokenResponse uses computed property keys [z.string().toString()] and [z.string().optional().toString()] in minimumTokenResponseSchema, which is invalid Zod syntax and will throw a runtime error."
+   },
+   {
+    "id": "g47_2",
+    "comment": "parseRefreshTokenResponse returns a Zod safeParse result ({ success, data, error }), not the credential key object. Persisting that as key stores the wrapper instead of the token payload; we should store the parsed data or use schema parse."
+   },
+   {
+    "id": "g47_3",
+    "comment": "When APP_CREDENTIAL_SHARING_ENABLED and CALCOM_CREDENTIAL_SYNC_ENDPOINT are set, the refreshFunction helper returns the fetch Response, but several callers (for example GoogleCalendarService.refreshAccessToken expecting res.data, and HubspotCalendarService.refreshAccessToken expecting a HubspotToken) assume it returns the integration-specific token object. That mismatch will cause runtime errors in the sync-enabled path unless the return type or those call sites are adjusted."
+   },
+   {
+    "id": "g47_4",
+    "comment": "When the sync endpoint path is used, res is a fetch Response and has no .data; res?.data will be undefined and token.access_token will throw at runtime. This relies on a consistent return shape from refreshOAuthTokens, which isn\u2019t guaranteed currently."
+   },
+   {
+    "id": "g47_5",
+    "comment": "The `refreshOAuthTokens` function is passed `credentialId` instead of `userId`, which breaks the credential sync functionality by causing incorrect user lookups. This issue can lead to failures in syncing user credentials, impacting user experience."
+   },
+   {
+    "id": "g47_6",
+    "comment": "The Salesforce integration checks `response.statusText` instead of `response.ok` when handling OAuth token refresh responses. This can lead to unreliable behavior, as a successful response may not be correctly identified, resulting in the use of stale credentials and potential authentication failures."
+   },
+   {
+    "id": "g47_7",
+    "comment": "The `jsforce.Connection` is created using stale `credentialKey.access_token` and `credentialKey.instance_url` after a token refresh, which can lead to authentication failures and incorrect data access. Ensure that the connection is established using the refreshed token values instead."
+   },
+   {
+    "id": "g47_8",
+    "comment": "The `appCredentialWebhookRequestBodySchema.parse` function can throw on invalid payloads, resulting in 500 Internal Server Errors instead of the expected 400 Bad Request responses. This can lead to confusion for clients and hinder proper error handling."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "packages/app-store/googlecalendar/lib/CalendarService.ts:97 - `parseRefreshTokenResponse()` returns a zod SafeParse result (`{ success, data }`), and that whole wrapper is saved as `credential.key`. The next time the service is built, `googleCredentialSchema.parse(credential.key)` (line 75) throws. So after its first token refresh, every Google Calendar credential is corrupted and stops working, even when credential sync is off. It should store `.data`."
+    },
+    {
+     "id": "W2",
+     "text": "packages/app-store/googlecalendar/lib/CalendarService.ts:94 - With sync enabled, `refreshOAuthTokens` returns a raw fetch `Response`, which has no `.data` (the body is never read with `.json()`). `token.access_token` throws a TypeError, the catch block swallows it and returns the old auth object, so Google tokens are never refreshed in sync mode. Also, in sync mode line 97 validates the local `googleCredentials` against the minimal schema, which strips scope, token_type, expiry_date and refresh_token."
+    },
+    {
+     "id": "W3",
+     "text": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:8 - The computed keys `[z.string().toString()]` and `[z.string().optional().toString()]` both evaluate to the literal string \"[object Object]\". The second overwrites the first, so `minimumTokenResponseSchema` only checks `access_token`. Zod strips every other field, including the expiry, so the \"expiry\" requirement is never enforced and the expiry is dropped from the parsed data. Results: Office365 `expires_in` is never updated (it refreshes on every call), and Zoom computes `expiry_date` as NaN."
+    },
+    {
+     "id": "W4",
+     "text": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:25 - When the response has no refresh_token, the helper injects the literal string \"refresh_token\". In office365calendar (schema has `refresh_token` optional), `{...o365AuthCredentials, ...tokenResponse.data}` then overwrites the real stored refresh token with \"refresh_token\" whenever Microsoft omits it, and the next refresh fails with invalid_grant. In Zoom sync mode, `key.refresh_token` is likewise saved as \"refresh_token\"."
+    },
+    {
+     "id": "W5",
+     "text": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:15 - The minimal schema is chosen from environment variables alone, not from whether the sync endpoint was actually called. For team credentials (`userId` null, so `refreshOAuthTokens` calls the real provider) and for Salesforce (which always calls Salesforce directly), real provider responses are run through the minimal schema. That strips provider fields (e.g. Salesforce `instance_url`, `id`, `scope`) before they are persisted, so the stored credentials are incomplete."
+    },
+    {
+     "id": "W6",
+     "text": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:8 - The sync request to `CALCOM_CREDENTIAL_SYNC_ENDPOINT` carries no secret or authentication, only `calcomUserId` and `appSlug`. For it to work, the parent application's endpoint must hand out live OAuth access tokens to any unauthenticated caller who supplies a user ID. That is a credential-disclosure hole. The response status is also never checked."
+    },
+    {
+     "id": "W7",
+     "text": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:15 - In sync mode the helper returns a raw fetch `Response`, while in normal mode it returns whatever the provider-specific function returns (a Gaxios response, an axios response, a HubSpot SDK token object, a fetch `Response`). Callers are not adapted, so sync mode breaks most integrations: see the items for Google, HubSpot, Zoho, Lark and Webex."
+    },
+    {
+     "id": "W8",
+     "text": "packages/app-store/hubspot/lib/CalendarService.ts:177 - In sync mode the return value is a fetch `Response`, not a `HubspotToken`. `hubspotRefreshToken.expiresIn` is undefined, so `expiryDate` becomes NaN, the `Response` object is written to the database as the credential key (which destroys the stored refresh token), and `setAccessToken(undefined)` is called."
+    },
+    {
+     "id": "W9",
+     "text": "packages/app-store/zoho-bigin/lib/CalendarService.ts:93 - `credentialId` is passed where `refreshOAuthTokens` expects the user ID. The sync endpoint receives the credential's ID as `calcomUserId`, so it fetches tokens for the wrong user (or none). Team credentials also go through sync instead of being skipped."
+    },
+    {
+     "id": "W10",
+     "text": "packages/app-store/zoho-bigin/lib/CalendarService.ts:96 - Here and in packages/app-store/zohocrm/lib/CalendarService.ts:218, the code reads `tokenInfo.data.error`, which assumes an axios response. In sync mode the value is a fetch `Response`, so `.data` is undefined and this throws a TypeError. Zoho Bigin throws out of `getToken`; Zoho CRM logs the error and never refreshes the token."
+    },
+    {
+     "id": "W11",
+     "text": "packages/app-store/larkcalendar/lib/CalendarService.ts:67 - In sync mode the response goes to `handleLarkError`, which requires Lark's own envelope (`code === 0`, `data.data.access_token`, `refresh_expires_in`, ...). That contradicts the documented sync contract (\"only the access token and expiry\"), so Lark refresh always throws in sync mode. webex/lib/VideoApiAdapter.ts:88 has the same problem: it still uses `webexRefreshedTokenSchema`, which requires `refresh_token` and `refresh_token_expires_in`, so synced tokens are always rejected."
+    },
+    {
+     "id": "W12",
+     "text": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92 - The app slug sent to the sync endpoint is \"zoomvideo\", but the Zoom app's slug is \"zoom\" (zoomvideo/_metadata.ts). The parent application gets an unknown or wrong app identifier. Other callers pass the real slug."
+    },
+    {
+     "id": "W13",
+     "text": "packages/app-store/salesforce/lib/CalendarService.ts:96 - `prisma` is used but never imported in this file. It only works in development because `globalThis.prisma` happens to be set there. In production `prisma` is undefined, so `getClient` rejects with a ReferenceError and the Salesforce integration is completely broken."
+    },
+    {
+     "id": "W14",
+     "text": "packages/app-store/salesforce/lib/CalendarService.ts:75 - Every time the service is created, it does an unconditional refresh-token request with no expiry check. That is an extra token round-trip and a database write on every booking. The request bypasses `refreshOAuthTokens`, so credential sync is ignored for Salesforce. It is also hard-coded to login.salesforce.com, so sandbox orgs or orgs that require their own login domain fail."
+    },
+    {
+     "id": "W15",
+     "text": "packages/app-store/salesforce/lib/CalendarService.ts:86 - Success is checked with `response.statusText !== \"OK\"` instead of `response.ok`. Over HTTP/2, or whenever the reason phrase is empty or different, a successful refresh throws a 400 HttpError and the connection is never created."
+    },
+    {
+     "id": "W16",
+     "text": "packages/app-store/salesforce/lib/CalendarService.ts:105 - After refreshing and saving the new token, the jsforce `Connection` is still built from the old `credentialKey.access_token` and `instance_url`. The freshly obtained token is never used for this connection."
+    },
+    {
+     "id": "W17",
+     "text": "apps/web/pages/api/webhook/app-credential.ts:50 - `appStoreMetadata` is keyed by app directory name (googlecalendar, office365calendar, larkcalendar, zoomvideo, office365video), but it is indexed with the DB slug (google-calendar, office365-calendar, lark-calendar, zoom, msteams). For those apps, which are the main OAuth apps this feature targets, the webhook always returns 404 \"App not found\"."
+    },
+    {
+     "id": "W18",
+     "text": "apps/web/pages/api/webhook/app-credential.ts:24 - The webhook secret is compared with plain `!==`, which is not constant-time and leaks timing information. The handler also accepts any HTTP method (no POST check), and a repeated header arrives as an array and is never handled."
+    },
+    {
+     "id": "W19",
+     "text": "apps/web/pages/api/webhook/app-credential.ts:31 - `schema.parse(req.body)`, `symmetricDecrypt(...)` and `JSON.parse(...)` (line 57) are not guarded. A malformed body, a wrong key or bad ciphertext throws an unhandled exception and returns a 500 instead of a 400 with a useful message."
+    },
+    {
+     "id": "W20",
+     "text": "apps/web/pages/api/webhook/app-credential.ts:62 - `findFirst({ userId, appId })` picks an arbitrary credential when a user has several credentials for the same app (e.g. multiple Google or Office 365 accounts), so it may overwrite the wrong account's keys. It also never clears the `invalid` flag on a credential that was previously marked invalid."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[data-loss] packages/app-store/googlecalendar/lib/CalendarService.ts:97 \u2014 `parseRefreshTokenResponse` returns a zod SafeParse result (`{ success, data }`), and line 98-100 stores that whole wrapper as `credential.key`. Scenario: the first time any Google Calendar token is refreshed (sync on or off), the DB key becomes `{success:true,data:{...}}`; the next `new GoogleCalendarService` runs `googleCredentialSchema.parse(credential.key)` (line 75), which throws, so every Google Calendar operation for that user fails until they reinstall. Fix: store `parseRefreshTokenResponse(...).data`."
+    },
+    {
+     "id": "X2",
+     "text": "[broken-flow] packages/app-store/salesforce/lib/CalendarService.ts:96 \u2014 `prisma` is used but never imported in this file. It only type-checks because of the `declare global { var prisma }` in packages/prisma/index.ts:8, and `globalThis.prisma` is set only when NODE_ENV !== \"production\" (packages/prisma/index.ts:58-60). Scenario: in production every `getClient` call refreshes the token at Salesforce, then throws ReferenceError, so `this.conn` rejects and every Salesforce calendar/contact operation fails. Fix: `import prisma from \"@calcom/prisma\"`."
+    },
+    {
+     "id": "X3",
+     "text": "[broken-flow] apps/web/pages/api/webhook/app-credential.ts:50 \u2014 `appStoreMetadata` is keyed by app directory name (packages/app-store/apps.metadata.generated.ts: `googlecalendar`, `office365calendar`, `office365video`, `larkcalendar`, `zoomvideo`), but it is looked up with `app.slug` (`google-calendar`, `office365-calendar`, `msteams`, `lark-calendar`, `zoom`). Scenario: a parent app pushing credentials for Google Calendar, Outlook, Teams, Lark or Zoom always gets 404 \"App not found. Ensure that you have the correct app slug\", so credential sync can't create or update those apps. Fix: look the app up by `dirName` from the DB row, or search the metadata values by `slug`."
+    },
+    {
+     "id": "X4",
+     "text": "[broken-flow] packages/app-store/_utils/oauth/refreshOAuthTokens.ts:8-15 \u2014 in sync mode this returns a raw fetch `Response`, but several callers expect their SDK's result shape. Scenario with sync enabled: Google (googlecalendar/lib/CalendarService.ts:94) reads `res?.data` (undefined), so `token.access_token` throws, the catch swallows it, and the expired token is returned, so the token is never refreshed. HubSpot (hubspot/lib/CalendarService.ts:192) reads `.expiresIn` on a Response, so `expiryDate` is NaN and the Response object is written as the key. Zoho CRM (zohocrm/lib/CalendarService.ts:217) and Zoho Bigin (zoho-bigin/lib/CalendarService.ts:96) read `.data.error` on a Response and throw TypeError. Sync refresh is broken for all four apps. Fix: have refreshOAuthTokens return parsed JSON in one agreed shape, and adapt each caller to it."
+    },
+    {
+     "id": "X5",
+     "text": "[broken-flow] packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:5-11 \u2014 `[z.string().toString()]` and `[z.string().optional().toString()]` are computed keys that both evaluate to the literal string \"[object Object]\" (zod types don't override toString), so the schema is `{ access_token, \"[object Object]\"? }`. z.object strips unknown keys by default. Scenario with sync enabled: every field except access_token is dropped, including `expires_in`/`expiry_date`, `scope`, `token_type` and `instance_url`. Zoom (zoomvideo/lib/VideoApiAdapter.ts:122) then computes `expiry_date = NaN`. Office365 keeps the old past `expires_in`, so every call hits the sync endpoint. Salesforce saves a key with no `instance_url`, so the next connection has no instance URL. Google stores a credential without scope/token_type. Fix: use `z.object({ access_token: z.string() }).passthrough()`, or an explicit expiry field."
+    },
+    {
+     "id": "X6",
+     "text": "[data-loss] packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:25-27 \u2014 a missing `refresh_token` is replaced with the literal string \"refresh_token\", which callers then save. Scenario: Office365 Calendar (office365calendar/lib/CalendarService.ts:263-264; its schema marks refresh_token optional because Microsoft may omit it) merges the placeholder over the real refresh token. The next refresh sends \"refresh_token\" to Microsoft, which fails with invalid_grant, and the calendar is dead. In sync mode Zoom also saves the placeholder as `key.refresh_token` (zoomvideo/lib/VideoApiAdapter.ts:121), so turning sync off later leaves those credentials unusable. Fix: don't inject a placeholder; keep the existing refresh token."
+    },
+    {
+     "id": "X7",
+     "text": "[broken-flow] packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:15 \u2014 the minimal schema is chosen by `APP_CREDENTIAL_SHARING_ENABLED && CALCOM_CREDENTIAL_SYNC_ENDPOINT` alone. refreshOAuthTokens also requires `userId` (refreshOAuthTokens.ts:5), and Salesforce never goes through the sync endpoint at all. Scenario: with sync enabled, a team credential (userId null) or a Salesforce credential is refreshed at the real provider, but its response is parsed with the stripping minimal schema (see BLOCKER 5) and saved without its fields. Fix: decide the schema from where the tokens actually came from (pass a flag or userId through)."
+    },
+    {
+     "id": "X8",
+     "text": "[broken-flow] packages/app-store/webex/lib/VideoApiAdapter.ts:88 and packages/app-store/larkcalendar/lib/CalendarService.ts:84 \u2014 these now fetch from the sync endpoint but still parse with the provider-specific format. Webex requires `scope` literal, `refresh_token` and `refresh_token_expires_in`; Lark requires `code === 0` and `data.data.*`. Scenario: with sync enabled, a sync endpoint that returns \"only the access token and expiry date\" (as refreshOAuthTokens.ts:7 documents) makes every Webex refresh reject \"Invalid refreshed tokens were returned\" and every Lark refresh throw. Fix: route these through the sync-aware parsing too."
+    },
+    {
+     "id": "X9",
+     "text": "[data-loss] packages/app-store/office365video/lib/VideoApiAdapter.ts:93 \u2014 the whole refresh response body becomes the stored key. Scenario: with sync enabled, the sync endpoint's minimal response overwrites the key, dropping `refresh_token`, so if sync is later disabled every Teams credential can't refresh. Fix: merge into the existing key as other adapters do."
+    },
+    {
+     "id": "X10",
+     "text": "[other] packages/app-store/zoho-bigin/lib/CalendarService.ts:93 \u2014 passes `credentialId` (credential.id) as the userId argument. Scenario: with sync enabled, the sync endpoint receives `calcomUserId=<credential id>` and returns tokens for whichever user has that id (or none), so Bigin gets another user's tokens or fails. Fix: pass `credential.userId`."
+    },
+    {
+     "id": "X11",
+     "text": "[other] packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92 \u2014 sends appSlug \"zoomvideo\", but the Zoom app's slug is \"zoom\" (zoomvideo/_metadata.ts), and the webhook and the rest of the app store key on slug. Scenario: a parent app keyed by slug can't match Zoom refresh requests from Cal.com. Fix: use \"zoom\" (from the app metadata)."
+    },
+    {
+     "id": "X12",
+     "text": "[auth-check] packages/app-store/_utils/oauth/refreshOAuthTokens.ts:8-14 \u2014 the request to CALCOM_CREDENTIAL_SYNC_ENDPOINT carries no secret or signature, only `calcomUserId` and `appSlug`, and `response.ok` is never checked. Scenario: the parent endpoint has no way to tell Cal.com from anyone else who can reach it, so it must hand out live access tokens for any user id on request. Separately, a 4xx/5xx error body is parsed as if it were tokens. Fix: send CALCOM_WEBHOOK_SECRET (or an HMAC) in a header and fail on non-ok responses."
+    },
+    {
+     "id": "X13",
+     "text": "packages/app-store/office365calendar/lib/CalendarService.ts:264 \u2014 `tokenResponse.success &&` is dead, because parseRefreshTokenResponse now throws on failure. The removed console.error also means the Microsoft error response is no longer logged anywhere."
+    },
+    {
+     "id": "X14",
+     "text": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:108 \u2014 the `if (!parsedToken.success)` branch can never run, because parseRefreshTokenResponse throws first."
+    },
+    {
+     "id": "X15",
+     "text": "packages/app-store/zoho-bigin/api/add.ts:17 \u2014 unrelated change: the redirect URI slug is hardcoded instead of using `appConfig.slug` (same value today; it drifts if the slug changes). [scope-creep]"
+    },
+    {
+     "id": "X16",
+     "text": "packages/app-store/_utils/oauth/createOAuthAppCredential.ts:6 \u2014 imports `../oauth/decodeOAuthState` from inside the `oauth` folder itself; `./decodeOAuthState` is what's meant."
+    },
+    {
+     "id": "X17",
+     "text": "packages/lib/constants.ts:103-104 \u2014 `APP_CREDENTIAL_SHARING_ENABLED` is a `string | undefined` (the encryption key's value), not a boolean, despite its name."
+    },
+    {
+     "id": "X18",
+     "text": "[auth-check] apps/web/pages/api/webhook/app-credential.ts:24-27 \u2014 the webhook secret is checked with plain `!==` (not constant-time), and the endpoint accepts any HTTP method. Scenario: the comparison leaks timing information on a credential-writing endpoint that lets the caller set any user's OAuth keys. Fix: use `crypto.timingSafeEqual` on equal-length buffers and allow only POST."
+    },
+    {
+     "id": "X19",
+     "text": "[input-validation] apps/web/pages/api/webhook/app-credential.ts:31,57-59 \u2014 `schema.parse`, `symmetricDecrypt` and `JSON.parse` all throw on bad input, and there is no try/catch. Scenario: a malformed body, a wrong encryption key or a non-JSON plaintext returns an unhandled 500 instead of a 400 saying what's wrong, which leaves the integrating app guessing. Fix: use safeParse and wrap the decrypt/JSON.parse, returning 400."
+    },
+    {
+     "id": "X20",
+     "text": "[performance] packages/app-store/salesforce/lib/CalendarService.ts:75-99 \u2014 the token is refreshed unconditionally on every `getClient` (every SalesforceCalendarService construction), whether or not it has expired. The new token is then not used: the Connection is built with the old `credentialKey.access_token` (line 106). Scenario: each booking makes an extra Salesforce token call and DB write, and the connection still starts with the stale token. Fix: refresh only when needed and pass the new access_token/instance_url to jsforce."
+    },
+    {
+     "id": "X21",
+     "text": "[error-handling] packages/app-store/salesforce/lib/CalendarService.ts:86 \u2014 success is judged by `response.statusText !== \"OK\"`. Scenario: over HTTP/2, or through a proxy that sets a different or empty reason phrase, a successful 200 has statusText \"\" and every Salesforce connection fails with an empty 400 message. Fix: use `response.ok`."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "In zoho-bigin/lib/CalendarService.ts, refreshOAuthTokens on line 93 is passed credentialId (credential.id, the database row ID) instead of credential.userId, causing incorrect user lookup when credential sync is enabled"
+    },
+    {
+     "id": "Y2",
+     "text": "In salesforce/lib/CalendarService.ts, the getClient method refreshes the OAuth token and saves it to the database, but then creates the jsforce.Connection using the stale credentialKey.access_token and credentialKey.instance_url from the original credential instead of the freshly obtained accessTokenParsed.data values"
+    },
+    {
+     "id": "Y3",
+     "text": "minimumTokenResponseSchema uses [z.string().toString()] as computed property keys which evaluate to '[object Object]' instead of dynamic key matchers, causing the schema to strip all properties except access_token from parsed token data when APP_CREDENTIAL_SHARING_ENABLED is true"
+    },
+    {
+     "id": "Y4",
+     "text": "Lines 25-27 inject the literal string 'refresh_token' as a dummy value when no refresh_token is present, which for Office365 overwrites the valid existing refresh_token via the spread on line 264 of CalendarService.ts, breaking subsequent token refreshes"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "packages/app-store/googlecalendar/lib/CalendarService.ts:97 - `parseRefreshTokenResponse` returns a zod SafeParse result (`{ success, data }`), not the credential. That whole wrapper object is written to `credential.key`. On the next load, `googleCredentialSchema.parse(credential.key)` (line 75) throws, so every Google Calendar credential breaks after its first token refresh, even when credential sync is turned off. It should store `.data`, or keep the old `googleCredentialSchema.parse`."
+    },
+    {
+     "id": "Z2",
+     "text": "packages/app-store/googlecalendar/lib/CalendarService.ts:94 - In sync mode, `refreshOAuthTokens` returns a raw fetch `Response`, which has no `.data`. So `token` is undefined, `token.access_token` throws a TypeError, the catch block swallows it (it is not `invalid_grant`), and the expired auth client is returned. Synced Google credentials never get refreshed."
+    },
+    {
+     "id": "Z3",
+     "text": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:8 - The computed keys `[z.string().toString()]` and `[z.string().optional().toString()]` both evaluate to the literal string \"[object Object]\". The second one overwrites the first. So the \"minimum\" schema checks no expiry field at all and does not allow extra properties. A plain `z.object` strips unknown keys, so in sync mode every parsed result keeps only `access_token`. Examples: Zoom's `newTokens.expires_in` is undefined, so `key.expiry_date` becomes NaN/null (zoomvideo/lib/VideoApiAdapter.ts:122) and the next `zoomTokenSchema.parse` fails. Office365's new `expires_in` is dropped, so the token always looks expired and refreshes on every call. Salesforce loses `instance_url` and the other fields when it saves."
+    },
+    {
+     "id": "Z4",
+     "text": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:26 - When a response has no `refresh_token`, the placeholder string \"refresh_token\" is put in its place. Office365 Calendar (where `refresh_token` is optional) spreads this over the stored credentials (office365calendar/lib/CalendarService.ts:264). Zoom copies it into `key.refresh_token`. Either way the real refresh token is overwritten with \"refresh_token\", and every later normal refresh fails with invalid_grant."
+    },
+    {
+     "id": "Z5",
+     "text": "packages/app-store/_utils/oauth/parseRefreshTokenResponse.ts:15 - The choice of schema depends only on env vars. `refreshOAuthTokens` also checks that `userId` is set and falls back to the provider for team credentials (`userId` null). For those, the real provider response is still parsed with the reduced \"minimum\" schema, which strips fields such as Zoom's `expires_in` and Office's expiry. Team credentials are therefore corrupted whenever sync is enabled."
+    },
+    {
+     "id": "Z6",
+     "text": "packages/app-store/_utils/oauth/refreshOAuthTokens.ts:15 - The sync path always returns a raw fetch `Response`. Several callers wrapped non-fetch clients and expect a different shape: Google expects a Gaxios `res.data`, HubSpot expects a `HubspotToken` object (hubspot/lib/CalendarService.ts:192 reads `expiresIn`/`accessToken` from a Response and saves it as the key), and Zoho CRM / Zoho Bigin expect an axios `.data` (zohocrm/lib/CalendarService.ts:217, zoho-bigin/lib/CalendarService.ts:96, where `.data.error` throws a TypeError). Fetch-based callers also read provider-specific shapes that a sync endpoint returning only \"access token and expiry\" cannot match: Lark reads `data.data.*` and needs `code === 0` (larkcalendar/lib/CalendarService.ts:84), and Webex still uses its strict `webexRefreshedTokenSchema` (webex/lib/VideoApiAdapter.ts:88). The sync response is not normalised anywhere, so credential sync does not work for most of the apps it was added to."
+    },
+    {
+     "id": "Z7",
+     "text": "packages/app-store/zoho-bigin/lib/CalendarService.ts:93 - `credentialId` is passed where `refreshOAuthTokens` expects the user ID. The sync endpoint is sent the credential ID as `calcomUserId`, so it fetches tokens for the wrong user, or for no user."
+    },
+    {
+     "id": "Z8",
+     "text": "packages/app-store/zoomvideo/lib/VideoApiAdapter.ts:92 - The app slug sent to the sync endpoint is \"zoomvideo\", but the Zoom app's slug is \"zoom\" (zoomvideo/_metadata.ts). The parent application gets a slug that does not match the one used everywhere else, including the webhook."
+    },
+    {
+     "id": "Z9",
+     "text": "apps/web/pages/api/webhook/app-credential.ts:50 - `appStoreMetadata` is keyed by directory name (googlecalendar, office365calendar, zoomvideo, office365video, ...), but the lookup uses `app.slug` (google-calendar, office365-calendar, zoom, msteams, ...). For every app whose slug differs from its directory name, the webhook returns 404 \"App not found\". It should select `dirName` and look that up."
+    },
+    {
+     "id": "Z10",
+     "text": "packages/app-store/salesforce/lib/CalendarService.ts:96 - `prisma` is used but never imported in this file. It only type-checks because of the `declare global { var prisma }` in packages/prisma. In production, `globalThis.prisma` is not set, so `getClient` throws ReferenceError \"prisma is not defined\" and the Salesforce integration fails completely."
+    },
+    {
+     "id": "Z11",
+     "text": "packages/app-store/salesforce/lib/CalendarService.ts:75 - Every time the service is constructed, it now calls Salesforce's token endpoint, even when the token is still valid. It also does not use `refreshOAuthTokens`, so it ignores credential sync. Any non-\"OK\" `statusText` throws, which makes the whole integration fail. And the new access token is thrown away: the jsforce Connection (line 105) is still built from the old `credentialKey.access_token` and `instance_url`."
+    },
+    {
+     "id": "Z12",
+     "text": "packages/app-store/office365calendar/lib/CalendarService.ts:263 - `parseRefreshTokenResponse` now throws on an invalid response. The old behaviour (log the zod error and MS response, then continue with the existing credentials) is gone without any logging, and the `tokenResponse.success &&` checks here and in Zoom/Salesforce can never be false. A bad token response now gives only a generic \"Invalid refreshed tokens were returned\" with no diagnostics."
+    },
+    {
+     "id": "Z13",
+     "text": "packages/app-store/tandemvideo/lib/VideoApiAdapter.ts:51 - Tandem's OAuth token refresh was not wrapped in `refreshOAuthTokens`, even though its callback was moved to the new oauth utils. Credential sync silently does not apply to this OAuth app, so coverage is incomplete."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 48,
+  "title": "Comprehensive workflow reminder management for booking lifecycle events",
+  "golden": [
+   {
+    "id": "g48_0",
+    "comment": "Asynchronous functions deleteScheduledEmailReminder and deleteScheduledSMSReminder are called without await inside forEach loops. This occurs during booking rescheduling/cancellation, and workflow/workflow step deletion/updates. Consequently, scheduled workflow reminders may not be reliably cancelled, potentially leaving them active."
+   },
+   {
+    "id": "g48_1",
+    "comment": "When immediateDelete is true, the deleteScheduledEmailReminder function cancels the SendGrid email but fails to delete the corresponding WorkflowReminder record from the database. This creates orphaned database entries and is inconsistent with the immediateDelete: false path, which marks the record as cancelled. The SendGrid DELETE API call is also omitted in this path."
+   },
+   {
+    "id": "g48_2",
+    "comment": "The 'cancelled' field is nullable, which can lead to existing records having null values instead of a default of false. This can cause incorrect behavior in the application when checking the cancellation status of reminders."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "The cancellation loop in the CRON job wraps a single try-catch around the entire for loop. If any SendGrid cancellation request fails, the loop breaks immediately - all subsequent reminders are skipped and none of the accumulated prisma.workflowReminder.delete queries execute. A persistently failing reminder would block all other cancellations every CRON run. The try-catch should be moved inside the for loop to match the per-iteration pattern used by the scheduling loop."
+    },
+    {
+     "id": "W2",
+     "text": "deleteScheduledEmailReminder does not delete the WorkflowReminder DB record when immediateDelete is true and referenceId is not null. It cancels the email via SendGrid but then returns immediately without cleaning up the database. This leaves orphaned WorkflowReminder records, particularly in the rescheduling path where the old booking is only marked CANCELLED (not deleted), so no Prisma cascade fires. A prisma.workflowReminder.delete call should be added after the SendGrid cancel in the immediateDelete branch."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:225 (with packages/features/ee/workflows/api/scheduleEmailReminders.ts:44) - Booking cancellation, request-reschedule, activeOn removal and step edits now only set `cancelled: true` on reminders that are already scheduled in SendGrid. The real SendGrid cancel happens only in the email cron, which runs every 15 minutes (.github/workflows/cron-scheduleEmailReminders.yml), and GitHub scheduled runs are often late. If a reminder's send time falls before the next cron run, the cron never cancels it. It is sent, and the next run's \"delete past reminders\" step (scheduleEmailReminders.ts:34) quietly removes the row. Before this change the cancel was sent to SendGrid straight away. Now an attendee whose booking was cancelled within about 15 minutes of a reminder's send time still gets the reminder. After a step edit, the same window means the old and the new reminder can both go out."
+    },
+    {
+     "id": "X2",
+     "text": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:53-77 - The cancel loop runs inside a single try/catch, and the row deletes are lazy Prisma queries that only run at `Promise.all` after the loop ends. If any one SendGrid cancel request fails (network error, invalid or already-processed batch id), the loop stops. The remaining cancelled reminders are not cancelled in that run, and the rows already cancelled in SendGrid are not deleted either. On the next run those rows are sent to SendGrid again. A second cancel of the same batch_id can fail again and abort the loop the same way. So one bad row can block every cancellation behind it until its scheduledDate passes, and those emails go out. Each reminder should get its own try/catch and be deleted (or awaited) on its own."
+    },
+    {
+     "id": "X3",
+     "text": "packages/features/bookings/lib/handleCancelBooking.ts:485-495 - The old code awaited the workflow-reminder DB deletes as part of `prismaPromises`. Now every DB change (the `cancelled: true` update, the delete of unscheduled reminders, the SMS row delete) runs inside un-awaited `deleteScheduled*Reminder(...)` calls. The same regression is at packages/trpc/server/routers/viewer/bookings.tsx:488 (the removed `await Promise.all(remindersToDelete)`) and packages/trpc/server/routers/viewer/workflows.tsx:376. In a serverless handler these writes are not guaranteed to finish before the function returns or freezes. Any failure is only logged. If the write is lost, an unscheduled reminder (no referenceId) of a cancelled booking survives. The email cron's unscheduled query does not check booking status or `cancelled`, so the cron then schedules and sends it."
+    },
+    {
+     "id": "X4",
+     "text": "packages/features/bookings/lib/handleNewBooking.ts:964-976 - The try/catch around the `forEach` of async `deleteScheduledEmailReminder`/`deleteScheduledSMSReminder` calls cannot catch anything, because the promises are neither awaited nor returned. The calls are also fire-and-forget and race with `eventManager.reschedule`, which deletes the original booking and cascade-deletes its reminder rows. The \"Error while canceling scheduled workflow reminders\" log can never fire, and nothing makes sure the SendGrid or Twilio cancels finish before the handler goes on."
+    },
+    {
+     "id": "X5",
+     "text": "packages/trpc/server/routers/viewer/workflows.tsx:1-10 - The imports changed from `import type { Prisma, PrismaPromise }` to a value import. `Prisma` is no longer used anywhere in the file, which breaks the repo's `unused-imports/no-unused-imports` rule (set to \"error\"). `PrismaPromise` is a type-only export imported as a value, which breaks `@typescript-eslint/consistent-type-imports` (also \"error\"). Lint fails on this file."
+    },
+    {
+     "id": "X6",
+     "text": "packages/features/bookings/lib/handleNewBooking.ts:1-10 - The type-only imports (`App`, `Credential`, `EventTypeCustomInput`, `Prisma`) were merged into a value import from @prisma/client. This breaks the repo's `@typescript-eslint/consistent-type-imports` \"error\" rule. The same goes for the new `import { Prisma, WorkflowReminder } from \"@calcom/prisma/client\"` in packages/features/ee/workflows/api/scheduleEmailReminders.ts:10, where both names are used only as types. Lint fails on these files."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[error-handling] packages/features/ee/workflows/api/scheduleEmailReminders.ts:56-77 \u2014 the cancel loop runs every SendGrid call inside one try; the first failing `client.request` jumps to the catch, so every later reminder in the list is skipped. The DB deletes queued so far never run, because Prisma promises are lazy and `Promise.all` (line 74) is never reached. Scenario: one batch cancel fails (rate limit, network error, or a batch that already has a cancel status, see FIX 3). Every run then retries the same rows in the same order and stops at the same point, so the other cancelled reminders behind it are never cancelled and their emails go to attendees of cancelled bookings, until the bad row's scheduledDate passes and the deleteMany at line 34 removes it. Fix: put a try/catch around each reminder and delete each row right after its cancel succeeds."
+    },
+    {
+     "id": "Y2",
+     "text": "[broken-flow] packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:222-231 (callers handleCancelBooking.ts:485-492, bookings.tsx:488-493, workflows.tsx:376-381 and 573-579) \u2014 the non-immediate path only sets cancelled=true and leaves the actual cancel to the cron. The cron runs every 15 min (.github/workflows/cron-scheduleEmailReminders.yml) and cancels only rows due within the next hour. Scenario: a booking is cancelled, or the host requests a reschedule, 10 minutes before a BEFORE_EVENT reminder that is already scheduled in SendGrid. If no cron run happens before the send time (or GitHub delays the scheduled run), SendGrid sends the reminder for a booking that no longer exists. Fix: when scheduledDate is closer than one cron interval plus a margin, cancel immediately as the immediateDelete path does. Otherwise keep deferring."
+    },
+    {
+     "id": "Y3",
+     "text": "[race] packages/trpc/server/routers/viewer/workflows.tsx:212-224 and 517-531 \u2014 `deleteScheduledSMSReminder` (and `deleteScheduledEmailReminder` for rows with no referenceId) is fired without await, and then `workflow.deleteMany` / `workflowStep.delete` cascades and removes the same rows. Scenario: deleting a workflow or step that has SMS reminders. The later `prisma.workflowReminder.delete` finds no record, throws, and logs \"Error canceling reminder\u2026\" (smsReminderManager.ts:188, emailReminderManager.ts:233) on every delete. Ops sees false cancellation errors. Fix: await the cancels before the cascade delete, or skip the row delete on these paths."
+    },
+    {
+     "id": "Y4",
+     "text": "[other] packages/features/bookings/lib/handleNewBooking.ts:964-975 \u2014 the try/catch around a forEach of un-awaited async calls can never catch anything, because both callees swallow their own errors, so the \"Error while canceling scheduled workflow reminders\" log is dead code."
+    },
+    {
+     "id": "Y5",
+     "text": "[other] packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:197 \u2014 `deleteScheduledEmailReminder` usually doesn't delete anything: it only flags the row, or only cancels in SendGrid. The name misleads callers, who no longer delete the rows themselves."
+    },
+    {
+     "id": "Y6",
+     "text": "[scope-creep] packages/features/ee/workflows/components/WorkflowStepContainer.tsx:390-461 \u2014 the phone-number/verification block was restructured and the `isSenderIdNeeded` condition dropped (this removes an empty grey box). This is unrelated to reminder lifecycle."
+    },
+    {
+     "id": "Y7",
+     "text": "[scope-creep] packages/trpc/server/routers/viewer/workflows.tsx:901-963 \u2014 unrelated re-indentation of a commented-out block. It also removes the `//  BookingInfo` comment, but `BookingInfo` is still referenced inside that block."
+    },
+    {
+     "id": "Y8",
+     "text": "[data-loss] packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:213-223 \u2014 with immediateDelete=true and a referenceId, the function cancels the batch in SendGrid but never deletes or marks the WorkflowReminder row. The row stays scheduled=true. In handleNewBooking.ts:968 (attendee reschedule) the original booking's rows stay attached to it. Scenario: the host requests a reschedule (bookings.tsx:490 marks the rows cancelled=true), then the attendee reschedules. handleNewBooking accepts CANCELLED originals (handleNewBooking.ts:749), so it cancels the same batch immediately and leaves the row cancelled=true. The cron later sends a second cancel for that batch. A later step edit (workflows.tsx:576) can also re-mark these leftover rows, with the same result. If SendGrid rejects a second status for a batch [unverified: SendGrid behaviour], this triggers FIX 1. Fix: delete the row (or set cancelled=false/scheduled=false) after the immediate cancel succeeds."
+    },
+    {
+     "id": "Y9",
+     "text": "[error-handling] packages/features/bookings/lib/handleCancelBooking.ts:485-492, packages/trpc/server/routers/viewer/bookings.tsx:488-493, packages/features/bookings/lib/handleNewBooking.ts:966-972 \u2014 before this change the reminder DB deletes were collected and awaited (`Promise.all(remindersToDelete)`). Now the DB update/delete happens inside un-awaited async calls. Scenario: on a serverless deployment the handler returns before the `cancelled: true` update or the row delete finishes, and the function is frozen. The reminder is never flagged, so the cron never cancels it and the email or SMS goes out for the cancelled booking. Fix: collect the promises and await them, e.g. `await Promise.all(reminders.map(...))`."
+    },
+    {
+     "id": "Y10",
+     "text": "[config] packages/features/ee/workflows/api/scheduleEmailReminders.ts:10, packages/features/bookings/lib/handleNewBooking.ts:1-10, packages/trpc/server/routers/viewer/workflows.tsx:1-10 \u2014 type-only names (Prisma namespace types, WorkflowReminder, App, Credential, EventTypeCustomInput, PrismaPromise) moved from `import type` into value imports. packages/config/eslint-preset.js:35 sets `@typescript-eslint/consistent-type-imports` to \"error\". `Prisma` in workflows.tsx:9 is now unused, and its line has no trailing comma. Scenario: lint fails on these three files and blocks CI. Fix: restore the separate `import type` lines and drop the unused `Prisma`."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "packages/features/ee/workflows/api/scheduleEmailReminders.ts:53-77 - The whole cancellation loop sits in one try/catch, and the `prisma.workflowReminder.delete` calls are lazy Prisma promises that only run at the final `Promise.all`. If any one SendGrid cancel request throws (for example a bad or already-finished batch_id, a rate limit, or a network error), the loop stops. The remaining reminders are never cancelled, and none of the deletes for reminders that were already cancelled run. The same rows are fetched again on every cron run, so one bad reminder can block cancellation of every later reminder for good, and emails go out for cancelled or rescheduled bookings. The error is only logged. Each reminder should be handled in its own try/catch, and its row deleted once its cancel succeeds."
+    },
+    {
+     "id": "Z2",
+     "text": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:225-232 (with scheduleEmailReminders.ts:43-51) - Cancelling a booking, rescheduling through requestReschedule, removing an event type from a workflow, or editing a step no longer cancels the SendGrid send. It only sets `cancelled: true` and relies on the 15-minute cron to cancel the batch once it is within an hour of sending. Any cancellation made after the last cron run before the send time is never applied: for example, a booking cancelled 10 minutes before a reminder when the next cron run is after the send time. The cron then deletes the row at line 34 without cancelling it. Any deployment where the cron does not run (self-hosted setups without the GitHub Action or an external scheduler) never cancels at all. In both cases reminders already handed to SendGrid are still delivered for cancelled bookings, which is a regression from the old immediate cancel. Reminders due before the next cron run should at least be cancelled immediately."
+    },
+    {
+     "id": "Z3",
+     "text": "packages/features/ee/workflows/lib/reminders/emailReminderManager.ts:213-222 - The `immediateDelete` path cancels the SendGrid batch and returns without deleting the WorkflowReminder row or marking it. Workflow and step deletion get cleaned up by the cascade, but in handleNewBooking.ts:968 (reschedule) the original booking's reminder rows stay with `scheduled: true`, a live-looking referenceId and `cancelled` null. Later step edits pick them up again (workflows.tsx:507-578) and act on batches that are already cancelled. Rescheduling also behaves differently depending on the path: handleNewBooking cancels immediately, while requestReschedule in bookings.tsx:487-494 defers. That works against the deferral design meant to limit how many SendGrid cancellations are open at once."
+    },
+    {
+     "id": "Z4",
+     "text": "packages/features/bookings/lib/handleCancelBooking.ts:485-495 - The reminder cleanup used to collect the Prisma deletes and await them in `Promise.all`. Now `deleteScheduledEmailReminder` / `deleteScheduledSMSReminder` (which do the DB delete or update and the Twilio cancel) run fire-and-forget. The handler returns before they finish, so in a serverless runtime they can be cut off and the reminders are never cancelled or deleted. Any error is swallowed inside the helpers. The same thing was introduced in packages/trpc/server/routers/viewer/bookings.tsx:487-494 (the `await Promise.all(remindersToDelete)` was removed) and in packages/trpc/server/routers/viewer/workflows.tsx:375-382 and 574-580."
+    },
+    {
+     "id": "Z5",
+     "text": "packages/trpc/server/routers/viewer/workflows.tsx:517-531 - For deleted steps the cleanup calls are not awaited, and `workflowStep.delete` runs at the same time. For reminders with no referenceId, `deleteScheduledEmailReminder` / `deleteScheduledSMSReminder` race the cascade delete. Whichever loses throws \"record to delete does not exist\", which gets logged as a cancellation error. The workflow delete path (lines 211-225) has the same race."
+    },
+    {
+     "id": "Z6",
+     "text": "packages/features/ee/workflows/lib/reminders/smsReminderManager.ts:177-189 - The row delete now runs only after `twilio.cancelSMS` succeeds. If Twilio rejects the cancel (the message was already sent or cancelled, a network error, and so on), the WorkflowReminder row is never deleted and the error is only logged. Before this change the callers deleted the row whatever happened to the cancel, so stale SMS reminder rows now pile up on cancelled bookings and deleted event types."
+    },
+    {
+     "id": "Z7",
+     "text": "packages/features/bookings/lib/handleNewBooking.ts:964-975 - The try/catch around `forEach` cannot catch anything: the async helpers are called without `await`, so rejections never reach this block, and the helpers swallow their own errors anyway. The \"Error while canceling scheduled workflow reminders\" log can never fire. The reminders are also cancelled before `eventManager.reschedule` runs and whether or not it succeeds."
+    },
+    {
+     "id": "Z8",
+     "text": "packages/trpc/server/routers/viewer/workflows.tsx:1-10 - Type-only imports (`PrismaPromise`, `Prisma`) became value imports, and `Prisma` is now unused because its only use (`Prisma.BatchPayload`) was removed. This breaks lint (no-unused-vars / consistent-type-imports) and Prettier (missing trailing comma). handleNewBooking.ts:1-10 also turns `import type { App, Credential, EventTypeCustomInput, Prisma }` into a value import of type-only symbols."
+    },
+    {
+     "id": "Z9",
+     "text": "packages/trpc/server/routers/viewer/workflows.tsx:901-963 - A whitespace-only change strips all indentation from a large commented-out code block. It is unrelated noise that makes the diff and the commented code harder to read."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 49,
+  "title": "feat: 2fa backup codes",
+  "golden": [
+   {
+    "id": "g49_0",
+    "comment": "The exported function TwoFactor handles backup codes and is in BackupCode.tsx. Inconsistent naming."
+   },
+   {
+    "id": "g49_1",
+    "comment": "Error message mentions 'backup code login' but this is a disable endpoint, not login"
+   },
+   {
+    "id": "g49_2",
+    "comment": "Backup code validation is case-sensitive due to the use of indexOf(). This causes validation to fail if a user enters uppercase hex characters, as backup codes should be case-insensitive for a better user experience."
+   },
+   {
+    "id": "g49_3",
+    "comment": "Because backupCodes are decrypted and mutated in memory before being written back, two concurrent login requests using the same backupCode could both pass this check and update, so a single backup code may effectively be accepted more than once if used concurrently, weakening the intended one-time-use semantics."
+   },
+   {
+    "id": "g49_4",
+    "comment": "Object URL for backup codes is not revoked on component unmount, leading to a potential memory leak. This can cause increased memory usage over time, especially if the component is mounted and unmounted frequently."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "packages/features/auth/lib/next-auth-options.ts:121 (with the new branch at :131) - Security: a backup code can stand in for the password, not only for the second factor. The password is checked only when `!credentials.totpCode`. The new backup-code branch never looks at the TOTP value. So a request with the email, any non-empty `totpCode` (for example \"000000\"), no password and one valid `backupCode` skips the password check, takes the backup-code branch and logs in. Anyone who has a single backup code (often a downloaded text file) can take over the account without the password. The backup-code branch should require the password to have been verified, or should refuse requests that also carry a `totpCode`."
+    },
+    {
+     "id": "W2",
+     "text": "packages/features/auth/lib/next-auth-options.ts:144-155 - Using a backup code is a non-atomic read-decrypt-modify-write with no locking or compare-and-set. Two login requests sent at the same moment with the same code both pass `indexOf` before either write lands, so a \"single-use\" code can be used more than once. The later write can also put back a code the other request just used up."
+    },
+    {
+     "id": "W3",
+     "text": "packages/trpc/server/routers/viewer/teams/inviteMember/inviteMemberUtils.test.ts:65 (mockUser, around :87) - The new required Prisma field `backupCodes` (schema.prisma) makes this `const mockUser: User = {...}` literal fail type-checking (\"Property 'backupCodes' is missing\"). The `User` literals built from it at :274-:296 fail too. Only packages/lib/test/builder.ts was updated, so `tsc` / type-check CI fails on the merged tree."
+    },
+    {
+     "id": "W4",
+     "text": "apps/web/pages/api/auth/two-factor/totp/disable.ts:54-56, packages/features/auth/lib/next-auth-options.ts:137, apps/web/public/static/locales/en/common.json (\"missing_backup_codes\") - Every user who turned on 2FA before this migration has `backupCodes = NULL`. The change has no way for them to generate backup codes, so they only get codes by disabling and re-enabling 2FA. The error they see (\"No backup codes found. Please generate them in your settings.\") sends them to a settings option that does not exist. The \"Lost access\" option on login and in the disable modal is a dead end for all existing 2FA users."
+    },
+    {
+     "id": "W5",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:166 - `onEnable()` (which refetches `viewer.me` in two-factor-auth.tsx) now runs only from the \"Close\" button on the new backup-codes step. 2FA is already on in the database at that point. If the user closes the dialog with Escape or a click outside (`onOpenChange`), `onEnable` never runs: the switch and badge still say \"Disabled\", and the modal keeps `step = DisplayBackupCodes`. The next click on the switch reopens the old backup-codes screen instead of a fresh flow."
+    },
+    {
+     "id": "W6",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:176 - The field was switched from TextField to PasswordField but still gets `type=\"password\"`. PasswordField spreads `{...props}` after its own `type={isPasswordVisible ? \"text\" : \"password\"}`, so the passed `type` overrides it and the new show/hide password toggle does nothing."
+    },
+    {
+     "id": "W7",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:278-279 - `navigator.clipboard.writeText(...)` is neither awaited nor caught. The \"Backup codes copied!\" success toast always shows, even when the copy fails (permission denied, clipboard API unavailable, insecure context), and the failure becomes an unhandled promise rejection."
+    },
+    {
+     "id": "W8",
+     "text": "packages/features/auth/lib/next-auth-options.ts:144 and apps/web/pages/api/auth/two-factor/totp/disable.ts:61 - Matching is exact and case-sensitive on the raw input, with only \"-\" removed. The codes are lowercase hex, but the input placeholder (apps/web/components/auth/BackupCode.tsx:21, \"XXXXX-XXXXX\") suggests uppercase. Users who type uppercase, or paste with surrounding spaces, get \"Backup code is incorrect\" for a valid code. In disable.ts a non-string `backupCode` in the JSON body makes `.replaceAll` throw, so the request fails with a 500 instead of a 400."
+    },
+    {
+     "id": "W9",
+     "text": "packages/ui/components/form/inputs/Input.tsx:49 - An unrelated change to the shared PasswordField adds `tabIndex={-1}` to the show/hide password button across the whole app. Keyboard users can no longer reach that toggle, which is an accessibility regression outside the scope of this feature."
+    },
+    {
+     "id": "W10",
+     "text": "apps/web/playwright/login.2fa.e2e.ts:50-53 - The first test now leaves the new backup-codes dialog open, and its assertion `expect(locator.isChecked()).toBeTruthy()` checks a Promise, so it always passes. The problem was only marked with a FIXME, not fixed. The test checks nothing about the enabled state or the new backup-codes step. No test covers logging in with a backup code, using a code up, rejecting a reused code, or disabling 2FA with a backup code (only a TODO at :12). The core server paths of the feature have no tests."
+    },
+    {
+     "id": "W11",
+     "text": "apps/web/components/auth/BackupCode.tsx:7 - The new component's default export is named `TwoFactor`, copied from TwoFactor.tsx. This is misleading in stack traces and React DevTools, and confusing next to the real TwoFactor component that is imported alongside it in login.tsx and DisableTwoFactorModal.tsx."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[auth-check] packages/features/auth/lib/next-auth-options.ts:131 \u2014 the new backup-code branch runs after a password check that only happens when `!credentials.totpCode` (line 121). The branch is picked when `backupCode` is set, so a request that sends any non-empty `totpCode` together with a valid `backupCode` skips the password check, and the junk TOTP is never checked either. Scenario: someone who has a user's email and one backup code (for example from a leaked `cal-backup-codes.txt`) posts email + backupCode + totpCode=\"1\" to the credentials callback and is logged in without the password. The backup code becomes a single factor that replaces the password. Fix: in the backup-code branch, always verify `credentials.password` against `user.password`, or reject requests that send both `totpCode` and `backupCode`."
+    },
+    {
+     "id": "X2",
+     "text": "[race] packages/features/auth/lib/next-auth-options.ts:139-156 \u2014 consuming a code is read-then-write: decrypt the stored list, null one entry, write the whole list back, with no lock and no compare-and-swap. Scenario: two logins at the same moment with the same code both read the old list, and both succeed, so a \"use once\" code is used twice. Or two logins with different codes each write back a list that is missing only their own null, so the last write brings back the code the other login used. Fix: update with a condition on the old encrypted value (`updateMany where { id, backupCodes: old }` and check the count), or use a transaction with a row lock."
+    },
+    {
+     "id": "X3",
+     "text": "[missing-feature] apps/web/pages/api/auth/two-factor/totp/setup.ts:61 \u2014 codes are only created during first setup. Users who enabled 2FA before this change have `backupCodes = null`, and there is no endpoint or UI to create or regenerate codes. Their \"Lost access\" attempt returns `missing_backup_codes`, which tells them to \"generate them in your settings\", but no such option exists (common.json:2019). The same gap hits anyone who has used all 10 codes. Scenario: an existing 2FA user loses their phone and has no recovery path. Fix: add a regenerate-codes action, or say clearly that 2FA must be disabled and re-enabled."
+    },
+    {
+     "id": "X4",
+     "text": "[broken-flow] packages/features/auth/lib/next-auth-options.ts:136 and apps/web/pages/api/auth/two-factor/totp/disable.ts:54 \u2014 after all codes are used, the stored value is an encrypted array of nulls, so `!user.backupCodes` is never true. `MissingBackupCodes` is never returned and the user sees \"Backup code is incorrect.\" instead of being told they have no codes left. Fix: treat a list where every entry is null as missing."
+    },
+    {
+     "id": "X5",
+     "text": "[input-validation] packages/features/auth/lib/next-auth-options.ts:143 and apps/web/pages/api/auth/two-factor/totp/disable.ts:61 \u2014 user input is compared exactly after only removing dashes. Codes are lowercase hex, but the input placeholder shows \"XXXXX-XXXXX\" (apps/web/components/auth/BackupCode.tsx:21), and there is no trimming or lowercasing. Scenario: a user types the code in capitals as the placeholder suggests, or pastes it with a leading space (and `maxLength={11}` then cuts off the last character), and a valid code is rejected as incorrect. Fix: `.trim().toLowerCase().replace(/-/g, \"\")` before comparing."
+    },
+    {
+     "id": "X6",
+     "text": "[broken-flow] apps/web/components/settings/EnableTwoFactorModal.tsx:135 \u2014 `onEnable()` (which invalidates `viewer.me` in apps/web/pages/settings/security/two-factor-auth.tsx:65-68) now runs only from the \"Close\" button on the backup-codes step. The Dialog still closes on Escape or a click outside, through `onOpenChange` (two-factor-auth.tsx:64), and that skips `onEnable`. Scenario: a user dismisses the codes dialog. 2FA is enabled on the server, but the switch and badge still show \"Disabled\". The modal also stays on DisplayBackupCodes, so the next click on the switch reopens the old codes rather than the disable flow. Fix: call `onEnable` (or invalidate) as soon as enable succeeds, or handle `onOpenChange` while on the codes step."
+    },
+    {
+     "id": "X7",
+     "text": "[broken-flow] apps/web/components/settings/EnableTwoFactorModal.tsx:176 \u2014 the new `PasswordField` is given `type=\"password\"`. PasswordField spreads `{...props}` after its own `type={isPasswordVisible ? \"text\" : \"password\"}` (packages/ui/components/form/inputs/Input.tsx:36-39), so the show/hide-password button in this modal does nothing. Fix: drop the `type` prop."
+    },
+    {
+     "id": "X8",
+     "text": "[accessibility] packages/ui/components/form/inputs/Input.tsx:49 \u2014 adding `tabIndex={-1}` to the show/hide toggle in the shared `PasswordField` takes it out of the tab order for every password field in the app, not just the 2FA modals. Scenario: keyboard-only users can no longer reveal a password anywhere. This is also outside the backup-codes goal. Fix: revert, or limit the change to the modal that needs it."
+    },
+    {
+     "id": "X9",
+     "text": "[other] packages/trpc/server/routers/viewer/teams/inviteMember/inviteMemberUtils.test.ts:65 \u2014 `mockUser: User` is a full Prisma `User` literal that wasn't given the new required `backupCodes` field (builder.ts was updated, this fixture wasn't). Scenario: a typecheck that covers test files fails with \"Property 'backupCodes' is missing\". Fix: add `backupCodes: null`."
+    },
+    {
+     "id": "X10",
+     "text": "apps/web/components/auth/BackupCode.tsx:7 \u2014 the component is named `TwoFactor` (copied from TwoFactor.tsx), which is misleading in stack traces and devtools."
+    },
+    {
+     "id": "X11",
+     "text": "apps/web/pages/api/auth/two-factor/totp/disable.ts:50 \u2014 the log message says \"cannot proceed with backup code login\" in the disable endpoint."
+    },
+    {
+     "id": "X12",
+     "text": "apps/web/public/static/locales/en/common.json:2019 \u2014 `missing_backup_codes` says \"Please generate them in your settings\", but there is no setting that generates them (see FIX 2)."
+    },
+    {
+     "id": "X13",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:283-287 \u2014 a `<Button>` is nested inside an `<a download>`, which is interactive content inside interactive content (invalid HTML, gives two focus stops)."
+    },
+    {
+     "id": "X14",
+     "text": "[other] apps/web/playwright/login.2fa.e2e.ts:50-53 \u2014 the first test's \"Enable 2FA\" step now finishes with the codes dialog still open, so `onEnable` never runs. Its only check, `expect(page.locator(...).isChecked()).toBeTruthy()`, asserts on a Promise and cannot fail; the new FIXME comment admits this. Scenario: the test passes even though 2FA enabling is not reflected, and it would also pass if enabling broke. Fix: click `backup-codes-close` and assert `[data-state=\"checked\"]` as the second test does."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "packages/features/auth/lib/next-auth-options.ts:131 - The backup-code branch can be used to skip the password. The password is only checked when `!credentials.totpCode` (line 121). The new `if (user.twoFactorEnabled && credentials.backupCode)` branch is taken before the TOTP branch, and it never looks at `totpCode`. So a request with email + any non-empty `totpCode` (e.g. \"x\") + a valid `backupCode` skips the password check (because totpCode is set) and also skips TOTP verification (because the backup-code branch wins). The result is a full login with only a backup code and no password. Fix: verify the password whenever a backup code is used, or reject requests that carry both totpCode and backupCode."
+    },
+    {
+     "id": "Y2",
+     "text": "packages/features/auth/lib/next-auth-options.ts:139 - Using a backup code is a non-atomic read-modify-write. The codes are decrypted from the user row read earlier, the matched entry is nulled in memory, and the whole blob is written back with a plain update and no version check or transaction. Two concurrent logins with the same code both pass the `indexOf` check, so the \"single use\" code works more than once. Concurrent use of different codes can also lose updates: one request's write overwrites the other, so an already-used code becomes valid again."
+    },
+    {
+     "id": "Y3",
+     "text": "packages/features/auth/lib/next-auth-options.ts:144 - Input is not normalised. Codes are generated as lowercase hex (`randomBytes(5).toString(\"hex\")`), but the UI placeholder is \"XXXXX-XXXXX\" and the comparison is exact and case-sensitive, with no trim. A user who types the code in uppercase, or pastes it with spaces or a newline, gets \"Backup code is incorrect\". The same applies in apps/web/pages/api/auth/two-factor/totp/disable.ts:61. There, `req.body.backupCode` is also not checked to be a string, so a non-string value (number, array, object) makes `.replaceAll` throw and the endpoint returns 500."
+    },
+    {
+     "id": "Y4",
+     "text": "packages/features/auth/lib/next-auth-options.ts:137 - Missing or used-up codes are handled badly. Users who enabled 2FA before this migration have `backupCodes = null`. They get \"No backup codes found. Please generate them in your settings\", but there is no UI or endpoint to generate them (only disable + re-enable). Also, once every code has been used, the stored array is all `null`, so `!user.backupCodes` is false and the user gets \"Backup code is incorrect\" instead of being told there are no codes left. Nothing prompts the user to regenerate codes as they run out."
+    },
+    {
+     "id": "Y5",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:135 - 2FA is now enabled on the server before the backup-codes step, but `onEnable()` only runs from the \"Close\" button. If the user dismisses the dialog any other way (Escape, overlay click, X), the dialog's `onOpenChange` fires without `onEnable`/`resetState`. `viewer.me` is not invalidated, so the switch still shows 2FA as disabled while it is actually on. The modal also stays on the `DisplayBackupCodes` step, so reopening it shows the old codes instead of starting over."
+    },
+    {
+     "id": "Y6",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:71 - `resetState` never clears `backupCodes`, and the object URL created at line 99 is never revoked on close or unmount. The plaintext backup codes stay in component state and in a live blob URL for the rest of the page's life, and the blob leaks memory."
+    },
+    {
+     "id": "Y7",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:277 - `navigator.clipboard.writeText(...)` is not awaited or caught. The \"Backup codes copied!\" success toast shows even when the write fails (no clipboard permission, insecure context, Clipboard API unavailable), and the rejection is unhandled. The user may think the codes were saved when they were not."
+    },
+    {
+     "id": "Y8",
+     "text": "apps/web/components/settings/EnableTwoFactorModal.tsx:283 - The Download control is a `<Button>` (a `<button>`) nested inside an `<a download>`. Interactive content inside an anchor is invalid HTML, adds a duplicate tab stop, and behaves inconsistently across browsers and assistive tech. Use the Button's `href` prop, or style the anchor as a button."
+    },
+    {
+     "id": "Y9",
+     "text": "apps/web/components/auth/BackupCode.tsx:7 - The new BackupCode component is exported as a function named `TwoFactor`, a copy-paste leftover. React DevTools and error stack traces will show it as \"TwoFactor\", which is easily confused with the real TwoFactor component."
+    },
+    {
+     "id": "Y10",
+     "text": "apps/web/components/settings/DisableTwoFactorModal.tsx:122 - Cancel (and closing the dialog) does not reset `twoFactorLostAccess`, the entered password or codes, or the error message. Only a successful disable calls `resetForm()`. When the dialog is reopened, it comes back in backup-code mode with the old password and error still filled in."
+    },
+    {
+     "id": "Y11",
+     "text": "apps/web/pages/api/auth/two-factor/totp/setup.ts:68 - Backup codes are stored with reversible symmetric encryption, using the same key as the TOTP secret, instead of being hashed. They are only ever checked for equality, so a one-way hash would be enough. As written, anyone with the DB and `CALENDSO_ENCRYPTION_KEY` can recover every unused code. The comparison (`indexOf`) is also not constant-time."
+    },
+    {
+     "id": "Y12",
+     "text": "packages/trpc/server/routers/viewer/teams/inviteMember/inviteMemberUtils.test.ts:65 - `mockUser: User` was not updated for the new required `backupCodes` field on the Prisma `User` type (only packages/lib/test/builder.ts was). This fixture now fails type-checking."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "Dismissing the dialog (via Escape key or clicking outside) during the backup codes step bypasses the onEnable callback, causing the UI to show 2FA as disabled even though it was successfully enabled on the server because utils.viewer.me.invalidate() is never called"
+    },
+    {
+     "id": "Z2",
+     "text": "First e2e test never interacts with the new backup codes screen after OTP verification - it skips straight to checking the two-factor-switch without clicking backup-codes-close, so onEnable() is never called"
+    },
+    {
+     "id": "Z3",
+     "text": "First e2e test assertion on line 53 uses expect(Promise).toBeTruthy() which evaluates the Promise object itself (always truthy) rather than the resolved boolean - should use await expect(page.locator(...)).toBeChecked()"
+    },
+    {
+     "id": "Z4",
+     "text": "PasswordField on line 167 has explicit type=\"password\" prop that breaks the show/hide password toggle because {...props} spread in InputField comes after the internal type prop, causing the explicit type to always override the dynamic isPasswordVisible state"
+    },
+    {
+     "id": "Z5",
+     "text": "BackupCode.tsx line 7 exports function TwoFactor instead of function BackupCode - wrong function name will appear in React DevTools and error stack traces causing confusion since a real TwoFactor component already exists"
+    }
+   ]
+  }
+ }
+]

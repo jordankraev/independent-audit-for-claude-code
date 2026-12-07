@@ -1,0 +1,15 @@
+{
+  "name": "jordankraev",
+  "description": "Claude Code plugins by Jordan Kraev (jordankraev.com)",
+  "owner": {
+    "name": "Jordan Kraev",
+    "url": "https://jordankraev.com"
+  },
+  "plugins": [
+    {
+      "name": "independent-audit",
+      "source": "./plugins/independent-audit",
+      "description": "An independent audit after each build step: free checks first, then a fresh auditor reviews what changed, double-checks its findings and verifies the fixes."
+    }
+  ]
+}

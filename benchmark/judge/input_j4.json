@@ -1,0 +1,638 @@
+[
+ {
+  "pr": 35,
+  "title": "feat(workflow_engine): Add in hook for producing occurrences from the stateful detector",
+  "golden": [
+   {
+    "id": "g35_0",
+    "comment": "MetricAlertDetectorHandler inherits from StatefulDetectorHandler but only contains pass, failing to implement its required abstract methods: counter_names (property), get_dedupe_value(), get_group_key_values(), and build_occurrence_and_event_data(). This will cause a TypeError at runtime when the class is instantiated."
+   },
+   {
+    "id": "g35_1",
+    "comment": "Docstring says this returns a list of DetectorEvaluationResult, but the method now returns a dict keyed by DetectorGroupKey. Consider updating the docstring to match the new return type."
+   },
+   {
+    "id": "g35_2",
+    "comment": "Wrong value `6` passed for `group_2` occurrence \u2014 the data packet specifies `\"group_2\": 10`. Should be `10` to accurately reflect the test scenario, which will ensure the test produces the correct occurrence data."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "Docstring on line 230 says 'returns a list of DetectorEvaluationResult' but the return type was changed to dict[DetectorGroupKey, DetectorEvaluationResult] - docstring should be updated to match"
+    },
+    {
+     "id": "W2",
+     "text": "MetricAlertDetectorHandler now inherits from StatefulDetectorHandler but implements none of its 4 required abstract methods/properties (counter_names, get_dedupe_value, get_group_key_values, build_occurrence_and_event_data), so Python will raise TypeError on instantiation"
+    },
+    {
+     "id": "W3",
+     "text": "build_mock_occurrence_and_event hardcodes the same id for every call, and IssueOccurrence.__eq__ only compares by id, so all occurrences from this helper compare as equal regardless of fingerprint or group_key, making multi-group test assertions unable to distinguish between occurrences for different groups"
+    },
+    {
+     "id": "W4",
+     "text": "On line 196, the expected occurrence for group_2 is built with value=6 when the data packet has group_2=10 - this only passes because value is never used in occurrence construction"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "src/sentry/incidents/grouptype.py:11 - `MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with only `pass`. The base class has four abstract members: `counter_names`, `get_dedupe_value`, `get_group_key_values` and the newly added `build_occurrence_and_event_data`. The ABC cannot be instantiated, so `group_type.detector_handler(self)` in `Detector.detector_handler` raises `TypeError: Can't instantiate abstract class` for any detector of type `metric_alert_fire`. `process_detectors` does not catch this, so it crashes for the whole batch of detectors. Before this change the handler was concrete and returned `[]`. The stale \"TODO: This will be a stateful detector\" comment is also left above the class."
+    },
+    {
+     "id": "X2",
+     "text": "src/sentry/workflow_engine/processors/detector.py:166 - The new abstract hook `build_occurrence_and_event_data` has no docstring. Its contract is unclear: whether `value` is the raw value or a threshold, and what `event_data` must contain. The hook is also unguarded at the call site (line 299). If an implementation raises, `evaluate` aborts, and `process_detectors` never reaches `commit_state_updates`. Dedupe, state and counter updates are enqueued before the hook runs, so nothing is persisted."
+    },
+    {
+     "id": "X3",
+     "text": "src/sentry/workflow_engine/processors/detector.py:60 - The duplicate group-key check and its error log were removed. Results are now collected into a dict keyed by `result.group_key`, so a duplicate silently overwrites the earlier result. This is currently unreachable for `StatefulDetectorHandler`, because `group_values` is already a dict. A custom `DetectorHandler` subclass could still produce duplicates, and nothing detects or reports them now. The `test_state_results_multi_group_dupe` test was deleted rather than replaced."
+    },
+    {
+     "id": "X4",
+     "text": "src/sentry/workflow_engine/processors/detector.py:60 - The Kafka produce happens in the loop before `handler.commit_state_updates()` (line 68). If `produce_occurrence_to_kafka` raises for one result, the remaining results are not produced and the state, dedupe and counter updates are not committed. On retry the packet is re-evaluated, and occurrences that were already produced get produced again (at-least-once, duplicated). This was already true for status changes, but this change makes it apply to every new occurrence."
+    },
+    {
+     "id": "X5",
+     "text": "src/sentry/workflow_engine/processors/detector.py:300 - `PriorityLevel(new_status)` converts the `DetectorPriorityLevel` value with a bare enum constructor. This only works because `DetectorPriorityLevel.LOW/MEDIUM/HIGH` are defined from `PriorityLevel`'s values and OK is handled in the other branch. Any future value in `DetectorPriorityLevel` that is not in `PriorityLevel` would raise `ValueError` in the middle of evaluation, after the state has already been enqueued. A comment or an explicit mapping would be safer."
+    },
+    {
+     "id": "X6",
+     "text": "src/sentry/workflow_engine/processors/detector.py:289 - A type annotation `result: StatusChangeMessage | IssueOccurrence` is added after `event_data = None` without an explicit type for `event_data`. That is fine at runtime, but `event_data` is `None` in the OK branch and a dict otherwise. This relies on the `DetectorEvaluationResult` default and is easy to get wrong in subclasses."
+    },
+    {
+     "id": "X7",
+     "text": "src/sentry/workflow_engine/models/detector.py:58 - The new `group_type` property returns `None` for unregistered slugs, and its return annotation `builtins.type[GroupType] | None` needed a `builtins` import because of the `type` field on the model. `detector_handler` calls `self.group_type` and then logs `\"group_type\": str(group_type)` in the error path where `group_type` is already `None`. That log field is always the string \"None\" and carries no information. The `detector_type` field is the useful one."
+    },
+    {
+     "id": "X8",
+     "text": "tests/sentry/workflow_engine/processors/test_detector.py:487 - In `test_results_on_change`, the data packet has value 100 but the expected occurrence is built with value 6. The same is true of `test_dedupe` (value 8 vs 6) and `test_state_results_multi_group` (group_2 value 10 vs 6). The mock `build_mock_occurrence_and_event` ignores `value`, so the tests pass. They do not check that the actual value is passed through to the hook, so a regression that passes the wrong value would go unnoticed."
+    },
+    {
+     "id": "X9",
+     "text": "tests/sentry/workflow_engine/processors/test_detector.py:79 - `BaseDetectorHandlerTest.setUp` starts the `__eq__` patcher with `__enter__()`, and `tearDown` calls `super().tearDown()` before `__exit__`. If `setUp` fails after the patcher starts, or `super().tearDown()` raises, `StatusChangeMessage.__eq__` stays patched for the rest of the test run. `addCleanup` or `start`/`stop` with `addCleanup` would be safer. This was also true in the removed mixin, but it is now applied to all tests in the file."
+    },
+    {
+     "id": "X10",
+     "text": "tests/sentry/workflow_engine/processors/test_detector.py:140 - There is no test for the `MetricAlertDetectorHandler` / `metric_alert_fire` registration. That is why the abstract-class instantiation failure in item 1 was not caught. There is also no test for process_detectors producing a status-change message through the new dict-based return path."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[broken-flow] src/sentry/incidents/grouptype.py:11 \u2014 `MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with only `pass`. It implements none of the abstract members: `counter_names`, `get_dedupe_value`, `get_group_key_values`, and the new `build_occurrence_and_event_data` (processors/detector.py:143-170). Scenario: any `Detector` with type `metric_alert_fire` (registered as `MetricAlertFire.detector_handler`, grouptype.py:27) goes through `Detector.detector_handler` (models/detector.py:86), which calls `group_type.detector_handler(self)`. That raises `TypeError: Can't instantiate abstract class`. Before this change the handler returned `[]`. `process_detectors` (processors/detector.py:53) has no try/except, so one such detector aborts processing of the whole detector list. No production caller of `process_detectors` exists yet, so it bites once the engine is wired up or a metric-alert detector is created. No test covers it. Fix: implement the abstract members in `MetricAlertDetectorHandler`, or keep it a plain `DetectorHandler` until the stateful version is built."
+    },
+    {
+     "id": "Y2",
+     "text": "src/sentry/incidents/grouptype.py:10 \u2014 the comment \"TODO: This will be a stateful detector when we build that abstraction\" is now untrue, since the class already subclasses the stateful handler."
+    },
+    {
+     "id": "Y3",
+     "text": "src/sentry/workflow_engine/processors/detector.py:230 \u2014 the `evaluate` docstring still says it \"returns a list of `DetectorEvaluationResult`\", but it now returns a dict keyed by group key."
+    },
+    {
+     "id": "Y4",
+     "text": "tests/sentry/workflow_engine/processors/test_detector.py:~195 (`test_state_results_multi_group`) \u2014 `group_2` is fed value 10 but the expected occurrence is built with value 6. This passes only because `build_mock_occurrence_and_event` ignores `value`. The same mismatch is in `test_results_on_change` (100 vs 6) and `test_dedupe` (8 vs 6), so the tests cannot catch the value being passed wrongly to the hook."
+    },
+    {
+     "id": "Y5",
+     "text": "src/sentry/workflow_engine/processors/detector.py:~55-65 \u2014 the duplicate group key check and its error log were removed, along with `test_state_results_multi_group_dupe`. This is safe for `StatefulDetectorHandler`, because dict keys are unique. A custom `DetectorHandler.evaluate` that returns a dict whose key differs from `result.group_key` is no longer checked. Minor."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "src/sentry/incidents/grouptype.py:11 - `MetricAlertDetectorHandler` now subclasses `StatefulDetectorHandler` with only `pass`. That class has abstract members (`counter_names`, `get_dedupe_value`, `get_group_key_values`, and the new `build_occurrence_and_event_data`), so it cannot be instantiated. `MetricAlertFire.detector_handler` (line 27) points at it, so `Detector.detector_handler` (`group_type.detector_handler(self)`) raises `TypeError` for any detector of type `metric_alert_fire`. `process_detectors` therefore crashes for those detectors. Before this change the handler instantiated and returned `[]`. The stale \"TODO: This will be a stateful detector\" comment at line 10 is also left behind."
+    },
+    {
+     "id": "Z2",
+     "text": "src/sentry/workflow_engine/processors/detector.py:60 - The duplicate group-key check and its error log were removed from `process_detectors`. The group keys are now deduplicated silently, because `evaluate` builds a dict at line 243. A custom `DetectorHandler.evaluate` that returns a dict cannot have duplicate keys, so nothing reports a duplicate any more. `test_state_results_multi_group_dupe` was also deleted, so that behaviour is no longer covered."
+    },
+    {
+     "id": "Z3",
+     "text": "src/sentry/workflow_engine/processors/detector.py:229 - The `evaluate` docstring still says it \"returns a list of `DetectorEvaluationResult`\". It now returns a dict keyed by group key."
+    },
+    {
+     "id": "Z4",
+     "text": "src/sentry/workflow_engine/processors/detector.py:299 - The new hook is called with `PriorityLevel(new_status)`. `DetectorPriorityLevel` and `PriorityLevel` share the LOW/MEDIUM/HIGH values, so this is fine today. If `DetectorPriorityLevel` gains a member with no `PriorityLevel` equivalent, it will raise `ValueError` in the middle of evaluation. This happens after `enqueue_state_update` has already run, so the pending state update is left behind."
+    },
+    {
+     "id": "Z5",
+     "text": "src/sentry/workflow_engine/processors/detector.py:60-65 - Occurrences are produced to Kafka inside the loop, before `handler.commit_state_updates()` at line 68. If a later result's `create_issue_occurrence_from_result` call raises, the earlier occurrences have already been sent. The state, dedupe and counter updates are not committed, so the same packet is reprocessed and the occurrences are sent again. This ordering was already there, but the new hook now produces real occurrences, so it matters more."
+    },
+    {
+     "id": "Z6",
+     "text": "tests/sentry/workflow_engine/processors/test_detector.py:513, 549 - The tests compare `IssueOccurrence` objects, and `IssueOccurrence.__eq__` compares only `id`. The mock uses a fixed id, so these assertions pass even if the fingerprint, priority (`initial_issue_priority`) or group key is wrong. `test_results_on_change` and `test_dedupe` build the expected occurrence with value 6 but evaluate 100 and 8, and `TestEvaluateGroupKeyValue.test_dedupe` builds it for \"val1\" but evaluates \"group_key\". Both mismatches go unnoticed. The new hook is therefore effectively untested for its arguments."
+    },
+    {
+     "id": "Z7",
+     "text": "tests/sentry/workflow_engine/processors/test_detector.py - There is no test for `MetricAlertDetectorHandler`, which is what would have caught problem 1. There is also no test for the new `Detector.group_type` property, and none for the non-OK to different non-OK priority change path."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 36,
+  "title": "feat(ecosystem): Implement cross-system issue synchronization",
+  "golden": [
+   {
+    "id": "g36_0",
+    "comment": "The AssignmentSource dataclass uses queued: datetime = timezone.now() as a default field value, which evaluates timezone.now() once at class definition time and shares that single datetime instance across all objects."
+   },
+   {
+    "id": "g36_1",
+    "comment": "The method name has a typo: test_from_dict_inalid_data should be test_from_dict_invalid_data."
+   },
+   {
+    "id": "g36_2",
+    "comment": "Method name says 'empty_array' but tests empty dict - consider renaming to 'test_from_dict_empty_dict' for clarity."
+   },
+   {
+    "id": "g36_3",
+    "comment": "to_dict() returns a datetime for queued; if this dict is passed in task kwargs (e.g., via apply_async), JSON serialization may fail depending on the serializer, which can cause enqueue errors."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "src/sentry/integrations/services/assignment_source.py:18 - `queued: datetime = timezone.now()` is evaluated once at import time, so every AssignmentSource that doesn't pass `queued` gets the process start time as its \"queued\" timestamp (stale and identical for all instances). Needs `field(default_factory=timezone.now)`."
+    },
+    {
+     "id": "W2",
+     "text": "src/sentry/integrations/services/assignment_source.py:31 - `from_dict` only catches ValueError/TypeError and `asdict`/`cls(**d)` is not validated. Unknown extra keys return None, which silently drops the cycle-prevention source in the task. An empty dict is also treated as \"no source\" by the caller (`if assignment_source_dict else None`). A malformed payload therefore silently re-enables sync loops instead of being logged."
+    },
+    {
+     "id": "W3",
+     "text": "src/sentry/integrations/tasks/sync_assignee_outbound.py:53 - If the source dict fails to parse, the task proceeds with `parsed_assignment_source=None` and syncs back to the originating integration (no log or warning). The loop protection fails open."
+    },
+    {
+     "id": "W4",
+     "text": "src/sentry/integrations/example/integration.py:161 - `ExampleIntegration.sync_status_outbound(self, external_issue, is_resolved, project_id)` was not updated to the new abstract signature (`assignment_source`, `**kwargs`). The signature change in the base class is inconsistent with the implementations. Passing `assignment_source` to it would raise TypeError. The Jira, Jira Server and VSTS implementations accept it only incidentally via `**kwargs`."
+    },
+    {
+     "id": "W5",
+     "text": "src/sentry/integrations/mixins/issues.py:411 - `sync_status_outbound` gained an `assignment_source` parameter, but nothing passes it (the status task `tasks/sync_status_outbound.py` never does). This is dead, misleading API and the status sync loop is not protected."
+    },
+    {
+     "id": "W6",
+     "text": "src/sentry/integrations/mixins/issues.py:388 - The cycle check is applied inside `should_sync` for every attribute. For non-assignee attributes with a sync_source it would also suppress sync. It is also the only place the source is consumed: `sync_assignee_outbound` receives `assignment_source`, but the Jira/VSTS implementations ignore it. The protection works only at the coarse integration_id level, so an integration linked to the group via two ExternalIssues is skipped for both."
+    },
+    {
+     "id": "W7",
+     "text": "src/sentry/models/groupassignee.py:15 - Module-level import of `sentry.integrations.services.assignment_source` from a core model file adds an integrations dependency into the models layer (risk of circular imports). The other integration imports in this file are done lazily inside functions."
+    },
+    {
+     "id": "W8",
+     "text": "src/sentry/integrations/utils/sync.py:96-116 - `AssignmentSource.from_integration(integration)` is rebuilt inside the loop for each group. Assignments made inbound use no `acting_user`, and the inbound assign/deassign applies to every affected group across orgs using the same source. This is only a minor inefficiency, but the source is created once per group instead of once."
+    },
+    {
+     "id": "W9",
+     "text": "tests/sentry/integrations/services/test_assignment_source.py - No test covers the task path (`sync_assignee_outbound` task with `assignment_source_dict`), the deassign path with a matching source, or from_dict with extra or partial keys. The tests also never exercise the stale `queued` default."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "src/sentry/integrations/services/assignment_source.py:18 - `queued: datetime = timezone.now()` is a dataclass default, so it is evaluated once at module import. Every AssignmentSource created without an explicit `queued` gets the same stale timestamp, from when the worker or web process started. The field is meant to record when the assignment was queued, so the data is wrong. It needs `field(default_factory=timezone.now)`. The test at tests/sentry/integrations/services/test_assignment_source.py:38 only checks that `queued` is not None, so it does not catch this."
+    },
+    {
+     "id": "X2",
+     "text": "src/sentry/integrations/mixins/issues.py:411 (also src/sentry/integrations/tasks/sync_status_outbound.py:43 and src/sentry/integrations/example/integration.py:161) - The change is incomplete for status sync. The abstract `sync_status_outbound` gains an `assignment_source` parameter, but nothing passes it. The `sync_status_outbound` task calls `should_sync(\"outbound_status\")` without a source and calls `installation.sync_status_outbound(...)` without one. No concrete implementation (Jira, Jira Server, VSTS, Example) uses it. The new argument is dead code, and the abstract signature no longer matches the implementations. ExampleIntegration.sync_status_outbound has no `**kwargs` or `assignment_source`, so it would raise TypeError if a caller started passing the argument."
+    },
+    {
+     "id": "X3",
+     "text": "src/sentry/integrations/tasks/sync_assignee_outbound.py:53 - If `AssignmentSource.from_dict` fails on a malformed or unexpected dict (missing key, extra key, wrong type), it returns None. The task then treats the assignment as having no source. The sync-cycle guard in `should_sync` is silently turned off, with no log or metric, so the exact loop this change is meant to prevent can come back unnoticed. `from_dict` also does no type checking, so `integration_id` could be a string and the equality check in `should_sync` would then never match."
+    },
+    {
+     "id": "X4",
+     "text": "tests/sentry/models/test_groupassignee.py (new tests) and tests/sentry/integrations/services/test_assignment_source.py - Test coverage is thin. Nothing tests `deassign` with a matching `assignment_source`, even though `deassign` is changed and an inbound unassign is a real loop path. Nothing tests `AssignmentSource.from_integration`. Nothing tests the task-level round trip (`to_dict` then `from_dict` inside the `sync_assignee_outbound` task), `should_sync` directly with a matching or non-matching source, or that a different integration still syncs. The test at test_assignment_source.py:12 is misspelled (`test_from_dict_inalid_data`)."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "`queued: datetime = timezone.now()` on line 18 evaluates `timezone.now()` once at module import time, not per-instance creation. Every `AssignmentSource` created via `from_integration()` will share the same stale timestamp. Fix: use `queued: datetime = field(default_factory=timezone.now)` instead"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "[other] src/sentry/integrations/services/assignment_source.py:15 \u2014 `queued: datetime = timezone.now()` is a dataclass default, so it is evaluated once at module import, not per instance. Scenario: every AssignmentSource created by from_integration() in a long-running worker carries the same timestamp (the process import time), so `queued` is wrong for all but the first moments of the process. Anything later that uses it for ordering, staleness or logging gets a wrong value. The test at tests/sentry/integrations/services/test_assignment_source.py:38 only checks `queued is not None`, so it cannot catch this. Fix: `queued: datetime = field(default_factory=timezone.now)`."
+    },
+    {
+     "id": "Z2",
+     "text": "[other] src/sentry/integrations/mixins/issues.py:411-419 \u2014 abstract sync_status_outbound gained an `assignment_source` parameter, but nothing passes it (tasks/sync_status_outbound.py calls neither with it) and the concrete implementations (jira, jira_server, vsts) only take **kwargs; ExampleIntegration.sync_status_outbound (example/integration.py:161) has no **kwargs at all. This is unused signature change unrelated to the assignee flow and the abstract and example signatures now differ."
+    },
+    {
+     "id": "Z3",
+     "text": "[other] tests/sentry/integrations/services/test_assignment_source.py:9 \u2014 test is named `test_from_dict_empty_array` but passes an empty dict."
+    },
+    {
+     "id": "Z4",
+     "text": "[other] tests/sentry/integrations/services/test_assignment_source.py:14 \u2014 typo in test name `test_from_dict_inalid_data` (invalid)."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 37,
+  "title": "Optimize spans buffer insertion with eviction during insert",
+  "golden": [
+   {
+    "id": "g37_0",
+    "comment": "OptimizedCursorPaginator's negative-offset branch in get_result() passes cursor.offset directly as start_offset to queryset slicing when enable_advanced_features is True and cursor.offset < 0."
+   },
+   {
+    "id": "g37_1",
+    "comment": "In BasePaginator.get_result(), when cursor.is_prev is True, it sets start_offset = offset without clamping, allowing negative offset values to be passed to queryset slicing."
+   },
+   {
+    "id": "g37_2",
+    "comment": "OptimizedCursorPaginator.get_item_key uses floor/ceil on a datetime key (order_by='-datetime'), causing TypeError."
+   },
+   {
+    "id": "g37_3",
+    "comment": "Accessing .has_global_access on organization_context.member can raise an AttributeError when organization_context is None, particularly for non-superuser non-member users."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "src/sentry/api/paginator.py:880 - In `OptimizedCursorPaginator.get_result`, a user-supplied negative `cursor.offset` is used directly as the queryset slice start (`queryset[start_offset:stop]`). `Cursor.from_string` accepts negative offsets (`int(bits[1])`), so a request with a cursor like `0:-5:0` reaches this line. Django querysets do not support negative indexing and raise `AssertionError(\"Negative indexing is not supported.\")`, so the request returns a 500. The comments claim \"Django ORM properly handles negative slicing\" and that this gives \"access to data beyond normal pagination bounds\". Both claims are wrong, and the stated intent of reading beyond the normal bounds is itself a red flag. Even if a negative offset did work, `stop = offset + limit + extra` could be less than or equal to zero, and the later `len(results) == offset + limit + extra` trim logic would be wrong."
+    },
+    {
+     "id": "W2",
+     "text": "src/sentry/api/endpoints/organization_auditlogs.py:70 - A new undocumented query parameter, `optimized_pagination=true`, switches the audit-log endpoint to an untested paginator. That paginator is only a copy of `BasePaginator.get_result` plus the broken negative-offset branch (item 1). `enable_advanced_features=True` has no other effect. The endpoint also has no tests for the new path. This is dead or experimental code on a sensitive endpoint, with no real optimization behind it."
+    },
+    {
+     "id": "W3",
+     "text": "src/sentry/api/endpoints/organization_auditlogs.py:71 - `organization_context.member.has_global_access` is evaluated whenever the user is not a superuser. `member` can be `None` (for example, access through an org-scoped token or other non-member access), which raises `AttributeError` and a 500, even for requests that did not ask for the optimized path. This should be evaluated only when `use_optimized` is true, and `member` should be checked for `None`. The privilege gate (superuser or global access) is applied only to an opt-in flag that unlocks a bug-prone code path, and the comments say \"permissions are checked at the queryset level\" without any such check being added. The added lines also have trailing whitespace (lines 71 and 91)."
+    },
+    {
+     "id": "W4",
+     "text": "src/sentry/api/paginator.py:182 - This changes shared behaviour for every `BasePaginator` subclass (every paginated API endpoint) and is unrelated to the spans buffer change. `max(0, offset)` is applied only for non-prev cursors, while prev cursors still get the raw (possibly negative) offset. A negative offset on a prev cursor still crashes, and one on a forward cursor is now silently clamped to 0 and returns page one instead of an error. The `elif len(results) == offset + limit + extra` check on line 192 still uses the unclamped `offset`, so it no longer matches the slice that was actually fetched. The comment (\"allow negative offsets\") says the opposite of what the code does. `src/sentry/utils/cursors.py:26` adds a similar misleading comment and no behaviour. This unrelated pagination work should be removed from the spans PR."
+    },
+    {
+     "id": "W5",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:46 - The segment sets change from Redis SET to ZSET, but the new Lua script and `buffer.py` are not backward compatible with data already in Redis. On deploy, or while old and new consumers run side by side, keys written by `sadd` are of type set. `zcard`, `zunionstore`, `zadd` and `zscan` on those keys raise WRONGTYPE errors, which breaks `process_spans` and the flusher for segments still in flight. There is no migration, no key rename or version prefix, and no draining step."
+    },
+    {
+     "id": "W6",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:30 - The redirect-chain loop limit is lowered from 10000 to 1000, and the explanatory comment is removed. This is not part of the eviction change. Trace trees deeper than 1000 levels will now stop following the redirect early and will not be merged into the right segment. That gives wrong or split segments, and it does so silently."
+    },
+    {
+     "id": "W7",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:62 - The eviction cap of 1000 is hard-coded in Lua and is disconnected from `max_segment_spans` in `buffer.py`, which defaults to 1001 and is now unused (the check that used it was removed in `flush_segments`'s `_load_segment_data`). Eviction runs only after a union in the script, so the `zadd` in `process_spans` (`buffer.py:197`) can grow a parent-keyed set past the cap before it is trimmed. `zpopmin` also evicts by lowest `end_timestamp_precise`, meaning the earliest-ending spans are dropped first. With ties (equal scores), the member that gets evicted depends on lexical byte order, which is arbitrary. The root or segment span can be dropped this way. Nothing logs or counts an eviction. The previous `segment_span_count_exceeded` metric and error log are gone, so oversized segments are now truncated silently."
+    },
+    {
+     "id": "W8",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:47 - `ZUNIONSTORE` uses the default `AGGREGATE SUM`. If the same payload exists in both source sets, its score is added twice, which distorts the `end_timestamp_precise` ordering that `zpopmin` relies on for eviction. `AGGREGATE MAX` or `MIN` should be used. Also, `span_count` holds only the result of the last union, and it is recomputed with `zcard` only when it is 0. This works only because each union writes into `set_key`. The logic is fragile and hard to follow."
+    },
+    {
+     "id": "W9",
+     "text": "src/sentry/spans/consumers/process/factory.py:141 - `val[\"end_timestamp_precise\"]` raises `KeyError` if a span message does not carry the field, which crashes the whole batch. `cast(SpanEvent, ...)` is only a type hint and validates nothing. A missing or non-numeric value would also make `zadd` fail (a non-numeric score is an error). The consumer should handle a missing field, for example with a default fallback."
+    },
+    {
+     "id": "W10",
+     "text": "src/sentry/spans/buffer.py:439 - The `flush_segments` size check still adds up payload sizes but the span count limit is gone (`max_segment_spans` is dead, see item 7), and `zscan` can return the same member more than once across pages, so payloads can be duplicated. This is the same caveat as before with `sscan`, but segment sizes are now bounded only by the Lua trim and not by a flush-time guard. `buffer.py:197` also now stores each score as a float. Large epoch floats are fine, but the scores are not used when reading, since `zscan` results are discarded, so spans come back in arbitrary order and the new sort key has no effect on flushed output."
+    },
+    {
+     "id": "W11",
+     "text": "tests/sentry/spans/test_buffer.py:1 - No test covers the new eviction behaviour (a segment over 1000 spans, `zpopmin` dropping the oldest, or the redirect-depth change). No test covers `OptimizedCursorPaginator` or the changed `BasePaginator` slicing. The test edits only add the new `end_timestamp_precise` argument to existing cases."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[scope-creep] src/sentry/api/endpoints/organization_auditlogs.py:68-90, src/sentry/api/paginator.py:820-912, src/sentry/utils/cursors.py:26-27 \u2014 The change adds an audit-log `optimized_pagination` flag and a new OptimizedCursorPaginator. None of it relates to the spans buffer GOAL. Scenario: a superuser or global-access admin calls the audit-log endpoint with `?optimized_pagination=true` and the new paginator breaks in three places. - `get_item_key` (paginator.py:838-840) is the numeric `Paginator` version. It runs `math.floor/ceil` on the `datetime` attribute, so any non-empty page raises TypeError (HTTP 500). The existing path uses `DateTimePaginator`, which converts to a timestamp. - `value_from_cursor` (paginator.py:842-843) returns the raw cursor value. On the next page it is used as a datetime bound in `build_queryset` without the conversion `DateTimePaginator.value_from_cursor` does. - The \"negative offset\" branch (paginator.py:882-886) slices a queryset with a negative start. Django raises AssertionError (\"Negative indexing is not supported\"), so the comment \"ORM properly handles negative slicing\" is untrue. `Cursor.from_string` accepts negative offsets from the client, so a user-chosen `cursor=0:-5:1` gives a 500 on this path. Fix: drop the audit-log endpoint, OptimizedCursorPaginator and the cursors.py comment from this change. If kept, subclass DateTimePaginator and reject negative offsets with BadPaginationError."
+    },
+    {
+     "id": "X2",
+     "text": "[error-handling] src/sentry/api/endpoints/organization_auditlogs.py:70 \u2014 `enable_advanced = request.user.is_superuser or organization_context.member.has_global_access` is evaluated on every request, not only when `optimized_pagination=true`. `RpcUserOrganizationContext.member` can be None (organizations/services/organization/model.py:344-346). Scenario: a request that is not a superuser and has no member, such as an org-level auth token (unverified: I did not trace which auth types reach this endpoint). It then raises AttributeError on every call of a previously working endpoint. Fix: evaluate it only inside `if use_optimized`, with a None check on `member`."
+    },
+    {
+     "id": "X3",
+     "text": "[config] src/sentry/scripts/spans/add-buffer.lua:43-64, src/sentry/spans/buffer.py:197-199,434 \u2014 The keys change from Redis sets to sorted sets under the same names (`span-buf:s:*`). Scenario: during a rolling deploy or restart with segments still buffered (TTL up to `redis_ttl`, 3600s by default), new code calls ZADD, ZCARD, ZUNIONSTORE and ZSCAN on keys that are still sets. Redis returns WRONGTYPE, and the consumer fails in `process_spans` and in flush until those keys expire. Fix: use new key names, or flush/drain before deploy, and document it."
+    },
+    {
+     "id": "X4",
+     "text": "[data-loss] src/sentry/scripts/spans/add-buffer.lua:61-63 \u2014 `zpopmin` silently drops the spans with the lowest `end_timestamp_precise` once a segment exceeds 1000, with no metric or log. The flush-time `max_segment_spans` check (buffer.py, removed lines about 446-453) used to count and log oversized segments with `segment_span_count_exceeded`. Nothing now signals that a segment lost spans. Fix: have the script return the evicted count and emit a metric from Python."
+    },
+    {
+     "id": "X5",
+     "text": "[input-validation] src/sentry/spans/consumers/process/factory.py:134,141 \u2014 `cast(SpanEvent, ...)` is type-only, and `val[\"end_timestamp_precise\"]` is a hard key lookup. Scenario: one span message without that field raises KeyError inside `process_batch`, and the whole batch fails (unverified: whether the ingest-spans schema makes the field required; the sentry_kafka_schemas package is not in the repo). Fix: validate it or handle the missing field per span."
+    },
+    {
+     "id": "X6",
+     "text": "src/sentry/spans/buffer.py:150,158 \u2014 `max_segment_spans` is now unused, because its only use was removed. The 1000 cap lives as a magic number in the Lua script. Remove the parameter or pass the limit into the script."
+    },
+    {
+     "id": "X7",
+     "text": "src/sentry/spans/buffer.py:58 \u2014 The glossary still says `span-buf:s:*` are \"set keys\", but they are now sorted sets."
+    },
+    {
+     "id": "X8",
+     "text": "src/sentry/api/paginator.py:818-819 and end of file \u2014 Extra blank lines and trailing whitespace were added. `OptimizedCursorPaginator`'s docstring and comments claim backward compatibility and safe negative slicing, which the code does not do."
+    },
+    {
+     "id": "X9",
+     "text": "src/sentry/api/endpoints/organization_auditlogs.py:68-69,73-74,90 \u2014 Trailing whitespace added (`order_by=\"-datetime\", ` and the blank line), and comments praise \"performance optimization\" that does not exist."
+    },
+    {
+     "id": "X10",
+     "text": "tests/sentry/spans/test_buffer.py, tests/sentry/spans/consumers/process/test_flusher.py \u2014 The tests only add the new field. There is no test of eviction above 1000 spans, of the duplicate-score behaviour, or of the audit-log optimized path."
+    },
+    {
+     "id": "X11",
+     "text": "[other] src/sentry/api/paginator.py:179-184 \u2014 This edits the shared `BasePaginator.get_result` used by every endpoint. Previously a negative offset reached Django and raised. Now a non-prev cursor with a negative offset is silently clamped to 0, so a crafted cursor returns the first page instead of an error. `is_prev` with a negative offset still raises. The comment says negative offsets are \"safe\", which is false. The change is unrelated to the GOAL. Fix: revert it."
+    },
+    {
+     "id": "X12",
+     "text": "[data-loss] src/sentry/scripts/spans/add-buffer.lua:30 \u2014 The redirect-chain loop limit goes from 10000 to 1000, and the comment explaining the limit is removed. Scenario: a trace with a parent chain deeper than 1000 stops following redirects early. The span is attached to a mid-chain set and the segment is split instead of joined. Nothing in the goal asks for this. Fix: restore 10000, or state the reason and add a metric for hitting the limit."
+    },
+    {
+     "id": "X13",
+     "text": "[other] src/sentry/scripts/spans/add-buffer.lua:48,54 \u2014 `zunionstore` defaults to AGGREGATE SUM. If the same payload exists in both the child set and the target set (a redelivered Kafka message, or the same bytes re-added by ZADD), its score is added to itself. Eviction order then no longer follows `end_timestamp_precise`, and a duplicate span can look newer than it is. Fix: pass `AGGREGATE MAX` (or MIN)."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "OptimizedCursorPaginator.get_item_key calls math.floor()/math.ceil() directly on datetime objects from AuditLogEntry, which raises TypeError since math.floor() doesn't work on datetime objects"
+    },
+    {
+     "id": "Y2",
+     "text": "OptimizedCursorPaginator.value_from_cursor returns raw cursor value without converting back to datetime, causing invalid SQL when comparing a number to a DateTimeField on subsequent pages"
+    },
+    {
+     "id": "Y3",
+     "text": "OptimizedCursorPaginator passes negative cursor.offset directly to Django queryset slicing, but Django raises AssertionError for negative slice indices despite the comment claiming Django handles negative slicing"
+    },
+    {
+     "id": "Y4",
+     "text": "The comment about negative offset handling being for 'authorized administrators' is misleading since has_global_access defaults to True for all org members, exposing the buggy paginator to more users than intended"
+    },
+    {
+     "id": "Y5",
+     "text": "Users with org:write scope can trigger a 500 error by crafting a cursor with negative offset (e.g., '0:-5:0'), creating a denial-of-service vector for the audit logs feature"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "src/sentry/api/endpoints/organization_auditlogs.py:68-90 - Unrelated, unrequested change in a spans-buffer PR. It adds an `optimized_pagination=true` query flag on the audit-log endpoint that switches to a new paginator, gated on `is_superuser` or `member.has_global_access`. This is scope creep on a security-sensitive endpoint, and nothing tests it. It should be removed from this change."
+    },
+    {
+     "id": "Z2",
+     "text": "src/sentry/api/paginator.py:866-871 - `OptimizedCursorPaginator.get_item_key` does `math.floor(getattr(item, self.key))`. The audit log endpoint orders by \"-datetime\", so the value is a `datetime`, and `math.floor(datetime)` raises TypeError. `DateTimePaginator` converts to a timestamp first. `value_from_cursor` also returns the raw int `cursor.value` instead of converting it back to a datetime, so the queryset filter compares a datetime column to an int. The opt-in path is therefore broken: it 500s on any page that has results (get_item_key via build_cursor) and on any request carrying a cursor value."
+    },
+    {
+     "id": "Z3",
+     "text": "src/sentry/api/paginator.py:896-904 - With `enable_advanced_features`, a negative `cursor.offset` is sliced as `queryset[negative:stop]`. Django raises AssertionError (\"Negative indexing is not supported\"), so a user-supplied cursor gives a 500. The comments claim the ORM handles negative slicing and that this \"enables access to data beyond normal pagination bounds\". Both claims are false and the second is a bounds-bypass design. `Cursor.offset` comes straight from the request cursor string and has no validation. The unused-offset `len(results) == offset + limit + extra` check at ~line 908 also breaks with negative offsets."
+    },
+    {
+     "id": "Z4",
+     "text": "src/sentry/api/paginator.py:179-184 - Edit to the shared `BasePaginator`, which every paginator uses. It adds `max(0, offset) if not cursor.is_prev else offset`. Non-prev negative offsets are now silently clamped to 0, where they previously failed loudly. For is_prev they still pass through negative. The comment (\"allow negative offsets ... safe because the queryset handles boundary conditions\") is wrong. This is an unrelated behaviour change in core pagination, and it should be reverted."
+    },
+    {
+     "id": "Z5",
+     "text": "src/sentry/utils/cursors.py:26-27 - Adds comments saying negative offsets are allowed, but nothing changes in the code. The comments are misleading and are unrelated to the task."
+    },
+    {
+     "id": "Z6",
+     "text": "src/sentry/api/paginator.py:818-912 - Roughly 100 lines of duplicated `get_result` logic in a new class, with trailing whitespace and extra blank lines at the end of the file. No tests cover it."
+    },
+    {
+     "id": "Z7",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:30 - The redirect-chain loop bound is lowered from 10000 to 1000 and the explanatory comment is dropped. Nothing in the task asks for this. Segment trees deeper than 1000 now stop following redirects early, so subtrees are not merged into the right segment. That is a silent regression."
+    },
+    {
+     "id": "Z8",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:46,52 - `ZUNIONSTORE` is called with no AGGREGATE option, so duplicate members get their scores summed (the default is SUM). The same payload seen twice ends up with double the end timestamp. This distorts the eviction order, which relies on scores, so spans can be evicted wrongly. Use `AGGREGATE MAX` or `MIN`."
+    },
+    {
+     "id": "Z9",
+     "text": "src/sentry/spans/buffer.py:149-158 - The `max_segment_spans` ctor arg and attribute are now dead. The flush-time span-count check was removed, along with the `spans.buffer.flush_segments.segment_span_count_exceeded` metric. The 1000 limit is hard-coded in Lua and is no longer tied to the configurable value (default 1001). A segment over the limit is now silently truncated rather than reported."
+    },
+    {
+     "id": "Z10",
+     "text": "src/sentry/scripts/spans/add-buffer.lua:61-63 - Eviction drops the lowest-score (earliest-ending) spans and silently loses data. Nothing records a metric or log when this happens. If the segment root or the earliest spans are evicted, the segment loses them with no signal."
+    },
+    {
+     "id": "Z11",
+     "text": "tests/sentry/spans/test_buffer.py (whole diff) - The tests only add `end_timestamp_precise` to existing spans. No test covers eviction above 1000 spans, the ZSET merge, or the ordering of what is kept. The core feature, \"eviction during insert\", is untested. There is also no test for the optimized paginator."
+    },
+    {
+     "id": "Z12",
+     "text": "src/sentry/spans/consumers/process/factory.py:134-141 - `val[\"end_timestamp_precise\"]` is accessed with a hard KeyError if a span lacks the field. Previously the consumer did not need it, so spans missing it now crash the batch instead of being handled. The `cast(SpanEvent, ...)` is also only a type annotation and validates nothing."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 38,
+  "title": "AuthZService: improve authz caching",
+  "golden": [
+   {
+    "id": "g38_0",
+    "comment": "The Check operation exhibits asymmetric cache trust logic: cached permission grants are trusted and returned immediately, but cached denials from the same permission cache are ignored, leading to a fresh database lookup. This allows stale cached grants to provide access to revoked resources, posing a security risk. "
+   },
+   {
+    "id": "g38_1",
+    "comment": "The test comment says the cached permissions 'allow access', but the map stores false for dashboards:uid:dash1, so checkPermission will still treat this scope as not allowed."
+   },
+   {
+    "id": "g38_2",
+    "comment": "The cache key construction in `userPermDenialCacheKey` uses simple string concatenation with underscores, which can lead to ambiguous keys and collision risks when any component contains underscores or is empty. This could result in incorrect denial cache hits, affecting user permissions."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "The denial cache key (userPermDenialCacheKey) does not include the identity type, causing anonymous:0 and render:0 to both produce UserUID '0' and generate identical cache keys, which leads to cross-identity cache poisoning where an anonymous user denial can block the render service from accessing the same dashboard"
+    },
+    {
+     "id": "W2",
+     "text": "The denial cache key uses raw checkReq.UserUID instead of the resolved userIdentifiers.UID (as getCachedIdentityPermissions does), which reduces cache effectiveness when users are identified by numeric ID vs string UID across requests"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "pkg/services/authz/rbac/service.go:116-121,153-155 - The new denial cache works against the \"fall back to the DB when the cache is outdated\" behaviour that this change adds. Every DB-confirmed deny is stored for shortCacheTTL and checked before anything else. Nothing ever invalidates it, not even when the fallback path later loads fresh permissions into permCache. So a resource that was denied once (for example, checked just before a user creates it or is granted access) keeps being denied for up to 30s, even though the fallback would now allow it. That is the stale-denial problem the fallback was meant to fix."
+    },
+    {
+     "id": "X2",
+     "text": "pkg/services/authz/rbac/cache.go:30-31 - userPermDenialCacheKey joins uid, action, name and parent with \"_\". Grafana UIDs and names may contain \"_\", so different (name, parent) pairs map to the same key. For example, name \"a_b\" with parent \"c\" and name \"a\" with parent \"b_c\" both give \"..._a_b_c\". The key also leaves out the identity type and uses the raw subject id, not the resolved UID. A deny cached for one resource can therefore wrongly deny a different resource."
+    },
+    {
+     "id": "X3",
+     "text": "pkg/services/authz/rbac/service.go:123-139 - Performance regression for denies. Before, a cached permission map answered both allow and deny with no DB access. Now any check that the cached map denies runs the full getUserPermissions query (getUserPermissions at service.go:370-417 no longer reads permCache). The denial cache only matches the exact (name, folder) pair. So deny-heavy workloads, such as per-item Check calls when filtering resources the user cannot see, now hit the permission store once per distinct resource every time."
+    },
+    {
+     "id": "X4",
+     "text": "pkg/services/authz/rbac/service.go:123-124 - Every error from getCachedIdentityPermissions is treated as a cache miss, not only cache.ErrNotFound. Real failures, such as GetUserIdentifiers store errors or an unsupported identity type, are silently dropped and counted as a cache miss. The same lookup is then repeated through getIdentityPermissions. The List path (service.go:180-186) has the same problem."
+    },
+    {
+     "id": "X5",
+     "text": "pkg/services/authz/rbac/service.go:137,184 (and 353-354) - getCachedIdentityPermissions always returns ErrNotFound for TypeRenderService. Every renderer Check or List is therefore counted as permission_cache_usage{cache_hit=\"false\"}, even though renderer permissions are static and never cached. This skews the metric. Check also counts a cache miss when cached permissions existed but denied."
+    },
+    {
+     "id": "X6",
+     "text": "pkg/services/authz/rbac/service.go:180-192 - List uses the cached permission map whenever one exists and never falls back to the DB. Check now does fall back on an outdated cache. Within the TTL the two disagree: Check allows a newly granted resource, but List still leaves it out."
+    },
+    {
+     "id": "X7",
+     "text": "pkg/services/authz/rbac.go:160-167 - Only the in-process client was switched to NoopCache. The remote (cloud) client still caches Check results, allows and denies, for 30s in its own local cache. So in cloud mode the server-side changes (fallback on stale permissions, denial cache) are hidden behind a stale client-side answer and have no effect."
+    },
+    {
+     "id": "X8",
+     "text": "pkg/services/authz/rbac/service_test.go:980-982 - The \"Should deny on explicit cache deny entry\" test seeds permCache with {\"dashboards:uid:dash1\": false}. The comment says this grants access \"to prove this is not checked\", but false is a deny. The fallback DB (empty fakeStore) also denies, so the test passes even with the denial-cache lookup removed. It does not test the short-circuit, and no test checks that a DB deny is written to permDenialCache."
+    },
+    {
+     "id": "X9",
+     "text": "pkg/services/authz/rbac/service_test.go:337,367-369,388-389 - The only cache-hit case was removed from TestService_getUserPermissions, but the cacheHit field and its branches remain as dead code. The cached-path behaviour that replaced it (getCachedIdentityPermissions, including the anonymous branch) has no unit test."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[other] pkg/services/authz/rbac/cache.go:30 \u2014 the denial cache key joins name and parent folder with \"_\", and dashboard/folder UIDs can contain \"_\", so different (name, folder) pairs build the same key. It also reuses the \".perm_\" prefix of userPermCacheKey in the same shared cache. Scenario: user U is denied dashboard \"a\" in folder \"b_c\". Key: \"<ns>.perm_U_dashboards:read_a_b_c\". For the next 30s a Check by U for dashboard \"a_b\" in folder \"c\" builds the same key, hits the denial at service.go:117 and is refused, even though U has access. Bites only when UIDs contain underscores, but the user gets a wrong deny. Fix: give the denial key its own prefix (e.g. \".perm_deny_\") and a separator that can't appear in UIDs, or length-prefix or encode each part."
+    },
+    {
+     "id": "Y2",
+     "text": "pkg/services/authz/rbac/service_test.go:977 \u2014 the comment says \"Allow access to the dashboard to prove this is not checked\", but the map value set is false (no access)."
+    },
+    {
+     "id": "Y3",
+     "text": "pkg/services/authz/rbac/service_test.go:336,362-364,377-381 \u2014 with the cache-hit case removed, the cacheHit field is always false, so the `if tc.cacheHit` branches (permCache.Set and the `store.calls == 1` assertion) are dead code."
+    },
+    {
+     "id": "Y4",
+     "text": "[performance] pkg/services/authz/rbac/service.go:123 (and :180 in List) \u2014 getCachedIdentityPermissions calls GetUserIdentifiers (service.go:356), which goes to the DB when idCache misses. Check and List treat any error from it as a cache miss and call getIdentityPermissions, which calls GetUserIdentifiers again (service.go:374). Scenario: a subject whose user lookup fails (deleted or unknown user, or a DB error) now costs two failing identity queries per Check/List instead of one, and the first error is silently dropped. Fix: return a non-ErrNotFound error straight away, or only fall back to the store on errors.Is(err, cache.ErrNotFound)."
+    },
+    {
+     "id": "Y5",
+     "text": "[other] pkg/services/authz/rbac/service.go:137 and :184 \u2014 for TypeRenderService, getCachedIdentityPermissions always returns ErrNotFound (service.go:353-354), so every renderer Check/List increments permissionCacheUsage{\"false\"} even though renderer permissions are never cached. Scenario: with image-renderer traffic, the cache-miss ratio on the dashboard is inflated by requests that can never hit. Fix: skip the cache metric for the renderer, or short-circuit renderer permissions before the cache lookup."
+    },
+    {
+     "id": "Y6",
+     "text": "[other] pkg/services/authz/rbac/service_test.go:968-994 (\"Should deny on explicit cache deny entry\") \u2014 this test can't fail if the denial cache is removed. The permCache entry it sets is {\"dashboards:uid:dash1\": false}, which already denies. The fallback then reads the default fakeStore (no permissions, no folders) and also denies (checkPermission -> checkInheritedPermissions with an empty tree). So the denial-cache lookup at service.go:117 is never what produces the result. Fix: put {\"dashboards:uid:dash1\": true} in permCache and a store that grants dash1, so only the denial entry can make the result false."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "pkg/services/authz/rbac/service.go:116 (key built in pkg/services/authz/rbac/cache.go:30) - The denial cache key leaves out the identity type. It uses only namespace, the raw subject UID, action, name and folder. Anonymous and renderer subjects both use UID \"0\" (\"anonymous:0\", \"render:0\"). So when an anonymous user is denied dashboards:read on a dashboard, the entry `ns.perm_0_dashboards:read_<dash>_<folder>` is cached. For the next 30s the renderer, which should always be allowed to read dashboards and folders, is wrongly denied the same dashboard. Image rendering breaks. The same collision can happen between any identity types that share an ID or UID (for example user and service-account subjects given by numeric id)."
+    },
+    {
+     "id": "Z2",
+     "text": "pkg/services/authz/rbac/cache.go:30-31 - userPermDenialCacheKey joins the fields with \"_\", and UIDs, names and folder UIDs can contain underscores. So the key is ambiguous: (name \"a_b\", folder \"c\") and (name \"a\", folder \"b_c\") produce the same key. The same goes for user UID and action boundaries. A denial cached for one resource or folder pair is then returned for a different one, giving false denials. The key also reuses the \"perm_\" prefix of userPermCacheKey in the same shared cache, so a denial key and a permission key can collide too (for example when a UID contains \"_\"). The value then fails to unmarshal or the wrong entry is used."
+    },
+    {
+     "id": "Z3",
+     "text": "pkg/services/authz/rbac/service.go:117-121, 153-155 - Negative results are cached for shortCacheTTL (30s) per resource and are never invalidated. The denial check runs before anything else. The point of the change is that a cached permission set that denies access falls back to the DB, so new grants apply at once (\"Fallback to the database on outdated cache\"). But once a user is denied a resource, a grant on that resource is ignored for up to 30s, while grants on other resources apply immediately. The behaviour is inconsistent and defeats the stated goal. In addition, the remote client (pkg/services/authz/rbac.go:162) still keeps its own 30s client-side cache of check results, so remote callers never see the DB fallback."
+    },
+    {
+     "id": "Z4",
+     "text": "pkg/services/authz/rbac/service.go:123-124 (and 180-186) - Every error from getCachedIdentityPermissions is silently dropped, not just cache.ErrNotFound. That includes real errors from GetUserIdentifiers, such as a DB failure or a user that does not exist. The code then calls getIdentityPermissions, which calls GetUserIdentifiers again. So each request for an unknown or failing user hits the store twice, and the first error is never logged or counted."
+    },
+    {
+     "id": "Z5",
+     "text": "pkg/services/authz/rbac/service.go:137 - permissionCacheUsage counts a \"miss\" whenever the cached permission set exists but does not allow the request (and the Check path counts a \"hit\" separately for denial-cache hits). For List, a cache hit is always counted, while getUserPermissions no longer records any cache metric. The cache hit/miss metric therefore no longer means what it did before: stale-cache fallbacks are counted as misses even though the permission cache was hit."
+    },
+    {
+     "id": "Z6",
+     "text": "pkg/services/authz/rbac/service_test.go:981-982 - The test \"Should deny on explicit cache deny entry\" says it allows access \"to prove this is not checked\". But it stores {\"dashboards:uid:dash1\": false}, which checkPermission treats as not granted. The cached permissions never allow the request, so the test does not prove that the denial cache short-circuits a cached allow. It should store true."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 39,
+  "title": "Add caching support for IdentityProviderStorageProvider.getForLogin operations",
+  "golden": [
+   {
+    "id": "g39_0",
+    "comment": "InfinispanIdentityProviderStorageProvider.getForLogin() recursively calls session.identityProviders().getById() instead of idpDelegate.getById(), causing the cache lookup to re-enter the same caching layer."
+   },
+   {
+    "id": "g39_1",
+    "comment": "Cleanup reference uses incorrect alias - should be 'idp-alias-' + i instead of 'alias'."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:91 (used at 403-412): `update()` decides whether to invalidate the login caches by testing `original = getById(...)`. That model is the organization-aware wrapper, whose `isEnabled()` returns false whenever the linked organization is disabled or organizations are turned off for the realm. The cached `getForLogin` lists come from the JPA query, which only checks the IDP's own `enabled` column and ignores organization state, so these IDPs are still in the cached ORG_ONLY/ALL lists. Example: while the organization is disabled, an admin sets an org IDP that is in those lists to hideOnLogin=true or linkOnly=true, or removes BROKER_PUBLIC. The predicate is false for both `original` and `updated`, so the method returns early and nothing is invalidated. Once the organization is enabled again, the stale cached ID is resolved through `getById`. `OrganizationAwareIdentityProviderBean` re-checks only `isEnabled()`, so the hidden, link-only or non-public broker appears on the login page. The predicate should be tested against the unwrapped stored model (for example `idpDelegate.getById(...)`), or invalidation should not rely on org-dependent `isEnabled()`."
+    },
+    {
+     "id": "W2",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:409-411: when `organizationId` is null, the ORG_ONLY query (`IdentityProviderStorageProvider.getForLogin`) filters only on the BROKER_PUBLIC config value, not on the organization link. So a realm-level IDP (orgId null) that gains or loses BROKER_PUBLIC=true changes the ORG_ONLY(\"\") result. But the predicate is true before and after and the orgId is unchanged, so no invalidation is registered. The cached list then differs from the database: it is missing the IDP, or it keeps one the query no longer returns. Step 4 of the new test does exactly this (BROKER_PUBLIC set before linking), and the stale state is hidden only because the link update right after invalidates everything."
+    },
+    {
+     "id": "W3",
+     "text": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:254: the organization/BROKER_PUBLIC clause is added to the shared public `LoginFilter.getLoginPredicate()`, not kept local to the cache invalidation logic. `IdentityProviderBean.federatedProviderPredicate()` also uses this predicate, so the non-organization login bean now behaves differently. For example, with the ORGANIZATION feature disabled (no org-aware wrapper), a user's linked IDP that still has an organizationId but no BROKER_PUBLIC flag is now dropped from the login page, where before it was shown. This is a side effect outside the scope of the caching change."
+    },
+    {
+     "id": "W4",
+     "text": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381 (and 425): the cleanup is registered as `testRealm().identityProviders().get(\"alias\")::remove`, which targets an IDP literally named \"alias\", not the created `idp-alias-N` providers. None of the 21 IDPs the test creates is cleaned up, and each cleanup call tries to delete a provider that does not exist."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[race] model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:91,405 \u2014 update() takes `original` from getById(), which comes back wrapped by createOrganizationAwareIdentityProviderModel. In that wrapper isEnabled() is false whenever the linked organization (or organizations in the realm) is disabled. The cached login lists are built from the stored DB flags, which ignore the organization's state, so they still hold that IDP's id. So the \"was not a login IDP\" check at :405 is wrong for any IDP linked to a disabled org. Scenario: org A is disabled and its public broker X is in the cached ORG_ONLY/ALL lists. An admin sets X to hideOnLogin=true or linkOnly=true, or removes BROKER_PUBLIC. original tests false (wrapped isEnabled is false) and updated tests false, so the method returns without invalidating. When org A is enabled again, the stale cached list still holds X. OrganizationAwareIdentityProviderBean re-checks only isEnabled(), so X appears as a login button even though it is hidden, link-only or not public. Fix: test the predicate on the unwrapped stored model (e.g. idpDelegate.getById(model.getInternalId()), as remove() already does with idpDelegate.getByAlias), not on the org-aware wrapper."
+    },
+    {
+     "id": "X2",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:100 \u2014 remove() now always calls idpDelegate.getByAlias(alias) (a DB read), even on the branch where the cached entry is used for registerIDPInvalidation. The lookup is needed only for registerIDPLoginInvalidation, and the result on the cached branch could come from `cached`. This is an extra query on every remove, not a wrong result."
+    },
+    {
+     "id": "X3",
+     "text": "[leftover] testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381,425 \u2014 the cleanup registers `testRealm().identityProviders().get(\"alias\")::remove`, which uses the literal alias \"alias\" instead of the IDP just created. Scenario: none of the 21 IDPs created by testCacheIDPForLogin (idp-alias-0..20) are removed after the test. Each cleanup tries to delete a nonexistent \"alias\". The leftover IDPs stay in the test realm and can change IDP counts and login-page results in later tests that run against the same realm. The pattern is copied from the existing line 303. Fix: capture the alias in a final local and use `get(alias)::remove`."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:91-93 (with 403-412): the \"original\" passed to registerIDPLoginInvalidationOnUpdate comes from getById(), which returns the organization-aware wrapper. Its isEnabled() is false whenever the linked organization (or the organization provider) is disabled. The JPA getForLogin query ignores organization state, so the cached login lists still hold such an IDP. If an admin then sets hideOnLogin=true, linkOnly=true or BROKER_PUBLIC=false (or disables the IDP) while the org is disabled, both \"original\" and \"updated\" fail the predicate. The early return skips invalidation even though the DB-level result set changed. Once the org is re-enabled, the stale cached ID list is served again. getById returns the fresh model, and the beans only re-check isEnabled(), so a hidden, link-only or non-public broker is shown on the login page. This holds cluster-wide until something else invalidates the entry. The comparison should use the unwrapped stored model (e.g. idpDelegate.getById), or always invalidate when login-relevant fields change."
+    },
+    {
+     "id": "Y2",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:244-252: on a cache hit, the cached IDs are resolved and returned without re-checking that each IDP still meets the login criteria (getLoginPredicate / org link / BROKER_PUBLIC). The method therefore depends entirely on invalidation being perfect (see item 1). Callers other than the two patched beans get no safety net: IdentityProviderBean.searchForIdentityProviders (REALM_ONLY) does not filter at all. Any missed invalidation turns directly into wrong IDPs on the login page."
+    },
+    {
+     "id": "Y3",
+     "text": "server-spi/src/main/java/org/keycloak/models/IdentityProviderStorageProvider.java:254: the shared LoginFilter.getLoginPredicate() now also rejects org-linked IDPs that are not BROKER_PUBLIC. This predicate is also used by IdentityProviderBean.federatedProviderPredicate() for the user's already-linked federated identities. In the non-organization bean (the organization feature or realm organizations disabled), brokers that the user is already federated with and that are linked to an org without broker-public are now silently dropped from the list. This behaviour change goes beyond caching. Adding the condition only for the cache-invalidation check would have avoided it."
+    },
+    {
+     "id": "Y4",
+     "text": "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/idp/InfinispanIdentityProviderStorageProvider.java:100: remove() now always calls idpDelegate.getByAlias(alias), a database query, even when the IDP is in cache and the cached copy is used for invalidation in the else branch. This adds an unnecessary DB round trip to every removal. The cached model, when present, could be used for the login-predicate check instead."
+    },
+    {
+     "id": "Y5",
+     "text": "testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/organization/cache/OrganizationCacheTest.java:381 and :425: the cleanup is registered as testRealm().identityProviders().get(\"alias\")::remove with the literal string \"alias\" instead of the created alias (\"idp-alias-\" + i / \"idp-alias-20\"). None of the 21 created IDPs are removed by cleanup, and the cleanup calls target a non-existent IDP (404). The leaked IDPs can affect other tests that run against the same realm."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "registerIDPLoginInvalidationOnUpdate compares a wrapped (org-aware) original model from getById() with the raw unwrapped updated model parameter, creating asymmetry in isEnabled() evaluation that can cause under-invalidation - when an org-linked IDP is cached for login, then the org is disabled, then a login-relevant field like hideOnLogin is changed, both models fail the login predicate for different reasons, triggering early return that skips cache invalidation, causing stale cache entries after org re-enablement"
+    },
+    {
+     "id": "Z2",
+     "text": "Test cleanup in testCacheIDPForLogin uses hardcoded 'alias' instead of the actual IDP alias (e.g. 'idp-alias-' + i) on lines 381 and 425, so cleanup silently fails to remove any of the created test IDPs, leaving stale IDPs in the realm"
+    },
+    {
+     "id": "Z3",
+     "text": "Pre-existing bug in testCacheIDPByOrg method at line 303 has the same hardcoded 'alias' cleanup issue instead of using the actual alias variable"
+    }
+   ]
+  }
+ }
+]

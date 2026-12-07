@@ -1,0 +1,17 @@
+MODE: STEP
+GOAL: Optimize header layout performance with flexbox mixins (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr44 (git repo, checked out at SNAPSHOT)
+BASE: 98fa098e6fade3097a11fe7f99a98a4e6ffb4728
+SNAPSHOT: 5b229316ee4c661836ed1161139692a3e8527444
+SIZE: SMALL (67 lines, 5 files)
+DIFF: git -C <bench>/repos/pr44 diff 98fa098e6fade3097a11fe7f99a98a4e6ffb4728 5b229316ee4c661836ed1161139692a3e8527444 -- <file>
+FILES:
+M	app/assets/stylesheets/common/base/header.scss
+M	app/assets/stylesheets/common/base/topic-post.scss
+M	app/assets/stylesheets/common/base/topic.scss
+M	app/assets/stylesheets/common/components/badges.css.scss
+M	app/assets/stylesheets/common/foundation/mixins.scss
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

@@ -1,0 +1,6 @@
+__pycache__/
+# private build values, never published
+personal.json
+dist/SKILL.personal.md
+dist/install-audit.sh
+dist/audit-skill-personal.zip

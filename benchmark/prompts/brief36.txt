@@ -1,0 +1,19 @@
+MODE: STEP
+GOAL: feat(ecosystem): Implement cross-system issue synchronization (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr36 (git repo, checked out at SNAPSHOT)
+BASE: bb5a6837cb5b3d8d3b174e17d42ec14486ef8738
+SNAPSHOT: 9501091c52ae94e8d916f79b35d21975b3f9cadb
+SIZE: MEDIUM (227 lines, 7 files)
+DIFF: git -C <bench>/repos/pr36 diff bb5a6837cb5b3d8d3b174e17d42ec14486ef8738 9501091c52ae94e8d916f79b35d21975b3f9cadb -- <file>
+FILES:
+M	src/sentry/integrations/mixins/issues.py
+A	src/sentry/integrations/services/assignment_source.py
+M	src/sentry/integrations/tasks/sync_assignee_outbound.py
+M	src/sentry/integrations/utils/sync.py
+M	src/sentry/models/groupassignee.py
+A	tests/sentry/integrations/services/test_assignment_source.py
+M	tests/sentry/models/test_groupassignee.py
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

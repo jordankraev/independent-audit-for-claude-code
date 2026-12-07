@@ -1,0 +1,850 @@
+[
+ {
+  "pr": 20,
+  "title": "feat: convert InsightsBookingService to use Prisma.sql raw queries",
+  "golden": [
+   {
+    "id": "g20_0",
+    "comment": "In getBaseConditions(), the else if (filterConditions) and final else branches are unreachable. This is because getAuthorizationConditions() always returns a non-null Prisma.Sql object, making authConditions always truthy, which means only the first two if/else if conditions are ever evaluated."
+   },
+   {
+    "id": "g20_1",
+    "comment": "Fetching userIdsFromOrg only when teamsFromOrg.length > 0 can exclude org-level members for orgs without child teams; consider deriving from teamIds (which includes orgId) or removing the guard so org-only orgs still include member user bookings."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "SQL operator precedence bug: buildOrgAuthorizationCondition and buildTeamAuthorizationCondition produce top-level OR expressions without outer parentheses. When getBaseConditions() returns these directly (line 75, no filters), callers composing with AND get incorrect precedence - AND binds tighter than OR, so team bookings bypass additional filters entirely. Fix: wrap the return at line 75 with parens around authConditions, or add outer parens in the reduce calls."
+    },
+    {
+     "id": "W2",
+     "text": "Dead code: since authConditions is always a Prisma.Sql object (never null), the else if (filterConditions) and else branches (lines 76-80) are unreachable dead code"
+    },
+    {
+     "id": "W3",
+     "text": "Constructor parameter type was changed from InsightsBookingServiceOptions (discriminated union requiring teamId when scope: 'team') to InsightsBookingServicePublicOptions (flat type with teamId?: number), which loses compile-time enforcement that teamId is provided for team scope. While runtime zod validation catches this, the failure mode is silent empty results instead of a compile error. This is inconsistent with InsightsRoutingService which still uses the strict discriminated union type."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "packages/lib/server/service/insightsBooking.ts:29-34 and :52-63 - The constructor now takes the new hand-written `InsightsBookingServicePublicOptions` type, where `teamId` is optional on every scope. The compiler therefore accepts `{scope: \"team\"}` with no `teamId`. The zod `safeParse` then fails and `this.options` silently becomes `null`, so the service returns `1=0` and an empty dataset with no error or log. A caller bug shows up as \"no data\" and is very hard to debug. The old type forced `teamId` for the team scope at compile time. The hand-written type can also drift from the zod schema. It should be a discriminated union, or the constructor should throw on invalid options."
+    },
+    {
+     "id": "X2",
+     "text": "packages/lib/server/service/insightsBooking.ts:68-81 - `getBaseConditions` has dead and misleading branches. `getAuthorizationConditions()` always returns a non-null `Prisma.Sql`, so the `else if (filterConditions)` and final `else` branches are unreachable. The final `else` returns `NOTHING_CONDITION`, which would be the wrong default (deny) if the logic were ever changed so that auth could be null. The method should simply return the auth condition, ANDed with the filter if present."
+    },
+    {
+     "id": "X3",
+     "text": "packages/lib/server/service/insightsBooking.ts:93-95, :105-110 (`buildFilterConditions`) and :164, :171-174, :196-207 (auth builders) - The public `getFilterConditions()` and `getAuthorizationConditions()` return SQL fragments that are not wrapped in parentheses. Examples are `(\"eventTypeId\" = $1) OR (\"eventParentId\" = $1)` and `(...) OR (...)`. `getBaseConditions` wraps them correctly. Any caller that uses these public getters directly and writes `${auth} AND ${other}`, or `WHERE ${auth} AND \"startTime\" > ...`, gets wrong precedence. `OR` binds looser than `AND`, so the auth boundary is bypassed and cross-team or cross-org bookings leak. The integration tests assert these unparenthesized shapes, which locks in the hazard. Each returned fragment should be wrapped in parentheses."
+    },
+    {
+     "id": "X4",
+     "text": "packages/lib/server/service/insightsBooking.ts:156-162 - In the org scope, org members' personal bookings (`isTeamBooking = false`) are only included when the org has at least one child team (`teamsFromOrg.length > 0`). An org with members but no sub-teams has `teamIds = [orgId]`, but the member lookup is skipped, so users' non-team bookings are excluded. This is pre-existing logic that was ported unchanged, but it looks like an under-reporting bug. The `teamsFromOrg.length > 0` guard is unnecessary because `teamIds` is never empty."
+    },
+    {
+     "id": "X5",
+     "text": "packages/lib/server/service/insightsBooking.ts:68 and :210-219 - `findMany` was removed and replaced by `getBaseConditions`, which only builds a SQL fragment. The authorization boundary is now enforced only if every caller remembers to embed this fragment in a raw query. A raw `$queryRaw` that forgets it, or interpolates it incorrectly, returns every tenant's bookings. Nothing in the service enforces it, and it has no runtime test beyond one integration test. The old `findMany` applied the authorization conditions automatically. It is better to keep an enforcing query helper."
+    },
+    {
+     "id": "X6",
+     "text": "packages/lib/server/service/insightsBooking.ts:164, :168, :201 - `ANY(${array})` depends on how Prisma binds a JS array. It is bound as a single array parameter, so the element type is inferred from the contents. This works for non-empty int arrays, which the empty-array guards protect. `teamIds` is never empty only because `options.orgId` is always prepended. If that invariant ever changes, an empty array causes a Postgres type-inference or \"could not determine data type\" error at query time instead of \"no rows\". It is fragile and there is no test for the empty or large-array case."
+    },
+    {
+     "id": "X7",
+     "text": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:~436-486 (removed `Caching` tests) - The two tests for caching authorization and filter conditions were deleted. The caching code (`cachedAuthConditions`, `cachedFilterConditions`) still exists at lines 49-50 and 78-95, so its behaviour is no longer covered. There is also no new test for team-scope authorization conditions, the org scope with no child teams, the `memberUserId`-only filter, or `NOTHING` when options are invalid. The remaining tests mainly assert the generated SQL text (`toEqual(Prisma.sql...)`), which is brittle, and run only one real query."
+    },
+    {
+     "id": "X8",
+     "text": "packages/lib/server/service/insightsBooking.ts:93 and :98 - `if (this.filters.eventTypeId)` and `if (this.filters.memberUserId)` use truthiness checks. A value of `0` is silently ignored, and the query returns more data than the caller asked for. This is mostly harmless for real IDs, but `undefined` and `0` are conflated. It should use `!== undefined`."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[leftover] packages/lib/server/service/insightsBooking.ts:68-79 \u2014 getBaseConditions() branches `else if (authConditions)`, `else if (filterConditions)` and the final `else { return NOTHING_CONDITION }` are dead for auth (getAuthorizationConditions always returns a Prisma.Sql object, which is always truthy); only the filter can be null. Scenario: none at run time, but the NOTHING fallback suggests auth can be empty when it cannot."
+    },
+    {
+     "id": "Y2",
+     "text": "[scope-creep] packages/lib/server/service/insightsBooking.ts:29-34,58 \u2014 new InsightsBookingServicePublicOptions type replaces the discriminated-union type on the constructor. A caller can now pass scope \"team\" without teamId and it compiles; zod then fails at runtime (line ~63) and the service silently returns NOTHING (empty insights) instead of a compile error. Not needed for the goal."
+    },
+    {
+     "id": "Y3",
+     "text": "[scope-creep] packages/lib/server/service/insightsBooking.ts:217 \u2014 isOrgOwnerOrAdmin changed from `[OWNER, ADMIN].includes(role)` to two comparisons. Behaviour identical; unrelated to the raw-SQL conversion."
+    },
+    {
+     "id": "Y4",
+     "text": "[other] packages/lib/server/service/__tests__/insightsBooking.integration-test.ts (removed \"Caching\" describe) \u2014 the tests for caching of authorization/filter conditions were deleted although the caching code (cachedAuthConditions / cachedFilterConditions, insightsBooking.ts:84-97) is still there. Not a bug in the code; the behaviour is now untested. Checked and found fine: all values are bound parameters (no injection); `ANY(${array})` matches the existing pattern in PermissionRepository.ts; empty userIds are skipped so no empty-ANY issue; AND/OR nesting is parenthesised in reduce() and in getBaseConditions so precedence is correct, including the unparenthesised single OR from buildFilterConditions; column names match the BookingTimeStatusDenormalized view in schema.prisma; the new toEqual expectations in the tests match the SQL strings/values the code produces (nested Sql flattens to the same strings/values); the getBaseConditions test queries the real view name."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "packages/lib/server/service/insightsBooking.ts:106 - The eventTypeId filter is `(\"eventTypeId\" = X) OR (\"eventParentId\" = X)` with no outer parentheses. getFilterConditions() is public and returns this fragment as-is when it is the only filter. A caller that embeds it in a larger query, such as `WHERE ${filter} AND ...`, gets `a OR b AND ...`, and operator precedence silently changes the result (data leak across the auth boundary). getBaseConditions wraps it, so the current in-repo path is safe, but the fragment is not safe on its own. Wrap it as `(... OR ...)`."
+    },
+    {
+     "id": "Z2",
+     "text": "packages/lib/server/service/insightsBooking.ts:29 and :58 - The constructor option type is now the loose `InsightsBookingServicePublicOptions` (`teamId` optional for every scope) instead of the zod-inferred discriminated union. `scope: \"team\"` without a `teamId` now compiles. It fails only at runtime, where safeParse fails, options becomes null and every query silently returns nothing (`1=0`). The type is also duplicated by hand and can drift from the zod schema."
+    },
+    {
+     "id": "Z3",
+     "text": "packages/lib/server/service/__tests__/insightsBooking.integration-test.ts:~426 (the removed \"Caching\" describe block) - The tests \"should cache authorization conditions\" and \"should cache filter conditions\" were deleted, although the caching logic (cachedAuthConditions and cachedFilterConditions) is still in the service. Coverage of the cache is lost. The cache could be tested by checking that the second call returns the same object reference (`toBe`)."
+    },
+    {
+     "id": "Z4",
+     "text": "packages/lib/server/service/insightsBooking.ts:68 (removed findMany) - The public `findMany` API was removed, which is a breaking change for the class. No other callers were found in the repo, but nothing in the service now runs a query. The class only exposes SQL fragments, and the only query-level check is the one test at test:437+, which runs the combined condition through $queryRaw. Only the user-scope-plus-filter case is checked this way. There is no SQL-level test for the org or team scopes, so the `ANY(array)` fragments are only compared as Prisma.sql objects and never run against Postgres."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 21,
+  "title": "Add guest management functionality to existing bookings",
+  "golden": [
+   {
+    "id": "g21_0",
+    "comment": "The addGuests.handler.ts blacklist check uses blacklistedGuestEmails.includes(guest) after lowercasing the blacklist but not the input guest emails, allowing attackers to bypass BLACKLISTED_GUEST_EMAILS restrictions by submitting emails with uppercase characters."
+   },
+   {
+    "id": "g21_1",
+    "comment": "The logic for checking team admin/owner permissions is incorrect. This condition uses AND (&&) which requires both isTeamAdmin AND isTeamOwner to be true, but it should use OR (||) since a user needs to be either an admin OR an owner to have permission."
+   },
+   {
+    "id": "g21_2",
+    "comment": "The sendAddGuestsEmails function in email-manager.ts passes the full calendarEvent.attendees array when determining which attendees receive AttendeeScheduledEmail vs AttendeeAddGuestsEmail, but checks if newGuests.includes(attendee.email) where newGuests is the input guests array."
+   },
+   {
+    "id": "g21_3",
+    "comment": "uniqueGuests filters out existing attendees and blacklisted emails but does not deduplicate duplicates within the input; createMany can insert duplicate attendee rows if the client submits repeated emails."
+   },
+   {
+    "id": "g21_4",
+    "comment": "Starting with an array containing an empty string may cause validation issues. Consider starting with an empty array [] and handling the empty state in the MultiEmail component instead."
+   },
+   {
+    "id": "g21_5",
+    "comment": "The `sendAddGuestsEmails` function does not check the `disableStandardEmails` flags in the `EventType` metadata, which may result in sending emails to hosts/attendees even when standard emails are disabled for the event type."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48 - The team permission check is `isTeamAdmin(...) && isTeamOwner(...)`, so it needs both. Team admins who are not owners are refused. It should be `||`, or just isTeamAdmin, which already accepts OWNER. It also falls back to `teamId ?? 0` for non-team bookings, which runs two pointless membership queries."
+    },
+    {
+     "id": "W2",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:50-56 - Authorization is too loose. Any attendee of the booking can add arbitrary guests, and the attendee check is `attendee.email === user.email`. That match is case-sensitive, so a differently cased email fails it. It also trusts the account email without checking that it is verified. Any attendee can thereby make the system send calendar invites and emails to arbitrary third-party addresses and change the event for the organizer. Only the organizer or a team admin should be able to do this. A team member who is a host but not the organizer (collective or round-robin events) is also not covered."
+    },
+    {
+     "id": "W3",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:20-45 and addGuests.schema.ts:3-6 - There is no state validation. A cancelled, rejected, pending or already-past booking can still be edited, and calendar events and emails are sent for it. Seated events (seatsPerTimeSlot) are not handled either. There is no limit on the size of the `guests` array (no `.max()`/`.min(1)`), so one request can mass-email a large number of addresses. `bookingId` is `z.number()` with no `.int()`."
+    },
+    {
+     "id": "W4",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:70-77 - The blacklist check is inconsistent with handleNewBooking. The guest is not lowercased before `includes`, so `Bad@x.com` bypasses a blacklist entry `bad@x.com`. Blacklist entries are not trimmed. handleNewBooking also compares base emails (`extractBaseEmail`), so plus-aliases bypass the blacklist here. The existing-attendee comparison `guest === attendee.email` is also case-sensitive, so duplicates differing in case are added. The organizer's own email is not excluded."
+    },
+    {
+     "id": "W5",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:74-83 - The server does not de-duplicate `guests` among themselves. The UI does that check, but the API does not. Calling the endpoint directly with `[\"a@x.com\",\"a@x.com\"]` creates two attendee rows for the same address. New attendees are created with `name: \"\"`, which shows up as blank names in emails and calendar invites."
+    },
+    {
+     "id": "W6",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:168 - `sendAddGuestsEmails(evt, guests)` passes the raw request `guests`, not `uniqueGuests`. A guest who was filtered out because they were already an attendee still matches `newGuests.includes(attendee.email)`. That existing attendee then gets the \"new booking\" AttendeeScheduledEmail instead of the \"guests added\" notice. Case differences also make the includes check mis-classify attendees."
+    },
+    {
+     "id": "W7",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:158-165 - Calendar credentials come from `getUsersCredentials(ctx.user)`, the caller's credentials, and `EventManager` is built from `...user`. The booking's actual organizer credentials are already loaded (`booking.user.credentials`, line 38) but never used. When an attendee or team admin triggers this, the external calendar events are updated with the wrong user's credentials. They fail or are skipped, so guests are never added to the organizer's calendar or video event. Spreading the whole session user into EventManager is also sloppy."
+    },
+    {
+     "id": "W8",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:165 - `eventManager.updateCalendarAttendees` is not in a try/catch. A calendar API failure throws after the attendees were already written to the DB (lines 95-106, no transaction). The client sees an error although the guests were saved, and no emails go out. If the booking has no references, `updateCalendarAttendees` just logs and returns, and success is still reported."
+    },
+    {
+     "id": "W9",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:58-60,168-171 - `booking.userId || 0` makes `findFirstOrThrow` throw an unhandled Prisma error (500) for bookings without a user. The email failure is swallowed with `console.log(\"Error sending AddGuestsEmails\")` and the error object is dropped, so there is no diagnostic. The user is told the guests were added although no one was notified."
+    },
+    {
+     "id": "W10",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:25-35 and 58 - There is a redundant organizer query. The `booking.user` include and a second `prisma.user.findFirstOrThrow` fetch the same user. The `booking.findFirst` is by id only and loads the whole booking with `credentials: true` for the organizer before any authorization. Credentials are fetched and held in memory for nothing. `you_do_not_have_permission` and the other error messages are used as i18n keys, but `you_do_not_have_permission` is not in common.json (only `booking_not_found` is), so the raw key is shown."
+    },
+    {
+     "id": "W11",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:43-44 - `const message = \\`${err.data?.code}: ${t(err.message)}\\`` is always a truthy string, so `|| t(\"unable_to_add_guests\")` is dead code. The user sees \"FORBIDDEN: you_do_not_have_permission\" or \"undefined: ...\" instead of a friendly message. The new `unable_to_add_guests` string is never shown."
+    },
+    {
+     "id": "W12",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:26-57 - Validation and state handling is buggy. The initial state is `[\"\"]`, which fails `z.string().email()`, so clicking Add with an empty field only shows the error. The `multiEmailValue.length === 0` guard can never meaningfully trigger (it is the empty array, which would pass validation and send no guests). `isInvalidEmail` is never reset when the user edits the fields or after a successful add, so the error stays visible. The schema is rebuilt on every render inside the component instead of being a module constant or reusing the server schema. Closing the dialog via the X/overlay (`onOpenChange`) does not reset `multiEmailValue` or `isInvalidEmail`, only the Cancel button does. The dialog also duplicates the server's case-sensitive uniqueness rule (`Set`)."
+    },
+    {
+     "id": "W13",
+     "text": "packages/ui/form/MultiEmail.tsx:21,26,46 - Accessibility and i18n issues. `htmlFor=\"emails\"` points at no element with that id. The array index is used as the React `key`, so removing an item in the middle makes inputs keep or lose the wrong state. The tooltip \"Remove email\" is a hard-coded English string (not `t()`). `value = value || []` reassigns a parameter. `readOnly` is passed as `disabled`. The `label={<></>}` hack leaves an empty label."
+    },
+    {
+     "id": "W14",
+     "text": "packages/ui/form/MultiEmail.tsx:1-3 - A UI package component imports `Button, EmailField, Icon, Tooltip` from `@calcom/ui` itself (self-import through the barrel), which is circular. `MultiEmailLazy` adds a second wrapper and a `dynamic()` cast to hide the typing. The comment \"These are like 40kb\" was copy-pasted and is false for this tiny component."
+    },
+    {
+     "id": "W15",
+     "text": "packages/emails/templates/organizer-add-guests-email.ts:28 - The subject uses `this.calEvent.attendees[0].name`, which is the original booker (or the new guest if the list is ordered differently), unlike the attendee template which uses the team or organizer name. If `attendees[0].name` is empty (new guests have `name: \"\"`), the subject reads \"Guests Added: X with  at ...\". `replyTo` also exposes every attendee's email to the organizer, and `status: \"CONFIRMED\"` is forced in the ICS even for bookings that are pending or unconfirmed."
+    },
+    {
+     "id": "W16",
+     "text": "packages/emails/email-manager.ts:525-543 - `sendAddGuestsEmails` sends the organizer email once and again per team member without checking whether `teamMember` is the organizer, so the organizer can get a duplicate. The function places no ordering or failure isolation: `Promise.all` rejects on the first send failure, which the caller swallows. Existing attendees are mailed the full attendee list, which leaks the other attendees' emails for seated events (`seatsShowAttendees` false) unless `AttendeeScheduledEmail` clones the event. `AttendeeAddGuestsEmail` for existing attendees is built from `AttendeeScheduledEmail`, which does that cloning only when `showAttendees` is falsy. The call here never passes `showAttendees`."
+    },
+    {
+     "id": "W17",
+     "text": "apps/web/components/booking/BookingListItem.tsx:193-199 - The action id is `\"add_members\"`, but this adds guests (the label is `additional_guests`). The action is pushed into `editBookingActions` for every booking that shows that menu, including pending bookings, with no `disabled` condition for cancelled/rejected or past bookings. The `data-testid=\"add_members\"` in the dialog uses the same misleading name. The new i18n key `additional_guests` already existed (\"Add guests\"), so the label has no \"add emails\" wording problem, but the new key `add_emails` (\"Add Emails\") duplicates the existing `add_email`/`add_another` strings."
+    },
+    {
+     "id": "W18",
+     "text": "apps/web/public/static/locales/en/common.json:1122,1136 - `new_guests_added` and `guests_added_event_type_subject` are only added to the `en` locale, as are the other new strings. Other locales fall back to English, which is acceptable, but `emails_must_be_unique_valid` is used as both a server error message key and the client error text."
+    },
+    {
+     "id": "W19",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:70,87 - New attendees get `timeZone: organizer.timeZone` and `locale: organizer.locale`, not the guest's own. The emails to those guests are therefore sent in the organizer's language and timezone, which is wrong for external guests."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48 - `isTeamAdminOrOwner` is `isTeamAdmin(...) && isTeamOwner(...)`. `isTeamAdmin` already returns true for ADMIN or OWNER, so the `&&` means only team owners pass. Team admins who are not owners are refused with FORBIDDEN. It should be `||`, or just `isTeamAdmin`. When the booking has no team, `teamId ?? 0` queries membership for team 0, which is pointless."
+    },
+    {
+     "id": "X2",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:42-57 and _router.tsx:79 - The router uses plain `authedProcedure`, not `bookingsProcedure` as `editLocation` does. Any attendee, matched only by `user.email === attendee.email`, can add guests to someone else's booking. Nothing checks booking status, so cancelled, rejected or past bookings can also get guests, and the emails and calendar update still go out. The attendee match is also case-sensitive, so a legitimate attendee whose email differs only in case gets FORBIDDEN."
+    },
+    {
+     "id": "X3",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:70-77 - The blacklist is lowercased but `guest` is not, so `Blocked@x.com` bypasses `BLACKLISTED_GUEST_EMAILS`. `handleNewBooking` lowercases and also strips plus-aliases with `extractBaseEmail`, and this handler does neither. The existing-attendee dedupe `guest === attendee.email` is also case-sensitive, so the same address in a different case is added as a duplicate attendee."
+    },
+    {
+     "id": "X4",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:79-93 and addGuests.schema.ts:4 - Duplicates inside `guests` are not removed server-side. `uniqueGuests` only filters against existing attendees, and the uniqueness check exists only in the client dialog. A direct API call with `[\"a@x.com\",\"a@x.com\"]` creates two attendee rows. The schema has no `.min(1)` or `.max()`, so there is no cap on the number of guests per request."
+    },
+    {
+     "id": "X5",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:170 - `sendAddGuestsEmails(evt, guests)` is passed the raw input `guests`, not `uniqueGuests`. A guest who was already an attendee (or was filtered out) is treated as new and gets a \"scheduled\" email again. Because of the case issue in item 3, the match against `attendee.email` can also fail. `uniqueGuests` should be passed."
+    },
+    {
+     "id": "X6",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:79-102 and :158-168 - The attendees are written to the DB first, then `updateCalendarAttendees` runs with no try/catch. If the calendar update throws, the mutation returns an error but the guests are already saved and no emails go out, so the user sees a failure on a half-applied change and a retry hits \"emails must be unique\". The email `catch` at line 168 logs a fixed string and drops `err`, which hides the cause."
+    },
+    {
+     "id": "X7",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:153-160 - `getUsersCredentials(ctx.user)` and `new EventManager({...user})` use the caller's credentials, not the organizer's. Now that attendees and team admins may call this, the calendar and video update runs with credentials that are missing or wrong, so the organizer's calendar event is not updated. `editLocation` only gets away with this because it is organizer-only."
+    },
+    {
+     "id": "X8",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:111-137 - The `CalendarEvent` has no `team` (so `sendAddGuestsEmails` never reaches `team.members`), no `iCalUID` or `iCalSequence`, and no `conferenceCredentialId`. The ICS update therefore reuses sequence 0 and may be ignored by calendar clients. Seated events (`seatsPerTimeSlot`) get plain attendee rows with no seat references."
+    },
+    {
+     "id": "X9",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:88 - New guests are created with `name: \"\"`. The emails then address them as ` <email>` with an empty display name, and the booking list shows a blank attendee name. No fallback such as the email local-part is used."
+    },
+    {
+     "id": "X10",
+     "text": "packages/emails/email-manager.ts:538-547 - When `calendarEvent.team?.members` exists, the `OrganizerAddGuestsEmail` is sent once without `teamMember` and once per member. That is the same pattern as location change, but `calEvent.team` is never set (item 8), so the team branch is dead code. Also, `newGuests.includes(attendee.email)` is case-sensitive, so a new guest whose email differs in case receives the \"guests added\" notice instead of the invite."
+    },
+    {
+     "id": "X11",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:50-59 - `isInvalidEmail` is never reset on a valid submit or when the inputs change. The error stays visible until Cancel is clicked, and `onSuccess` does not clear it, so it can reappear the next time the dialog opens. Closing through the overlay or Esc (`onOpenChange={setIsOpenDialog}`) leaves the typed emails and the error in state."
+    },
+    {
+     "id": "X12",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:40-43 - `` `${err.data?.code}: ${t(err.message)}` `` is always a truthy string, so the `|| t(\"unable_to_add_guests\")` fallback never runs. Users see \"BAD_REQUEST: ...\" with the raw code. A zod error's JSON message is passed through `t()`. The new `unable_to_add_guests` key is effectively dead."
+    },
+    {
+     "id": "X13",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:27-30 - The zod schema is rebuilt on every render and duplicates the server schema instead of reusing it."
+    },
+    {
+     "id": "X14",
+     "text": "packages/ui/form/MultiEmail.tsx:1,47 and :13-14 - It imports `Button`, `EmailField`, `Icon` and `Tooltip` from the `@calcom/ui` barrel, while the barrel re-exports this file (a circular import). The tooltip text \"Remove email\" is hard-coded English. The component reassigns its `value` prop and uses `key={index}`, so removing a middle row remounts and misaligns the inputs. The `<label htmlFor=\"emails\">` has no matching input id."
+    },
+    {
+     "id": "X15",
+     "text": "apps/web/components/booking/BookingListItem.tsx:193-200 - The action id is `add_members` and the test id is `add_members`, although the feature is \"guests\". The action is added to `editBookingActions` unconditionally, so it also shows for bookings the user cannot modify (for example when the user is only an attendee and the server forbids it) and for seated and recurring bookings with no special handling."
+    },
+    {
+     "id": "X16",
+     "text": "Whole change - No tests were added, whether unit tests for the handler (permission, blacklist, duplicates) or e2e tests for the dialog. Only the English locale strings were added."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "Authorization logic bug in addGuests.handler.ts:47 - isTeamAdminOrOwner uses && instead of ||, so only team owners pass the check while team admins are incorrectly denied access despite isTeamAdmin already covering both ADMIN and OWNER roles"
+    },
+    {
+     "id": "Y2",
+     "text": "sendAddGuestsEmails function does not check eventTypeMetadata.disableStandardEmails, which is inconsistent with other email-sending functions and could result in unwanted emails for event types that have explicitly disabled standard emails"
+    },
+    {
+     "id": "Y3",
+     "text": "No tests are included for the new handler or UI components"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "[auth-check] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:46-48 \u2014 `isTeamAdminOrOwner` combines `isTeamAdmin(...) && isTeamOwner(...)`. `isTeamAdmin` already accepts ADMIN or OWNER, so `&&` with `isTeamOwner` means only owners pass. Scenario: a team ADMIN who is neither organizer nor attendee of a team booking gets FORBIDDEN, although the name and `isTeamAdmin` say admins qualify. Fix: use `||` (or just `isTeamAdmin`)."
+    },
+    {
+     "id": "Z2",
+     "text": "[other] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:171 \u2014 `sendAddGuestsEmails(evt, guests)` gets the raw input `guests`, not `uniqueGuests`. In email-manager.ts:540-546 `newGuests.includes(attendee.email)` picks the \"scheduled\" email. Scenario: the input contains one new address and one existing attendee. The existing attendee is in `guests`, so they get a full \"booking scheduled\" email instead of \"guests added\". Fix: pass `uniqueGuests`."
+    },
+    {
+     "id": "Z3",
+     "text": "[input-validation] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:73-77 \u2014 the filter is case-sensitive and only de-duplicates against existing attendees. `blacklistedGuestEmails` is lowercased but `guest` is not, and neither is `attendee.email`. Scenarios: (a) with BLACKLISTED_GUEST_EMAILS=bad@x.com, input `Bad@x.com` passes the blocklist; (b) `Alice@x.com` is added although `alice@x.com` is already an attendee; (c) the schema (addGuests.schema.ts:5) has no uniqueness check, so a direct API call with `[\"a@x.com\",\"a@x.com\"]` inserts two attendee rows (the dialog's uniqueness check at AddGuestsDialog.tsx:30 is client-only). Fix: lowercase and dedupe in the handler or schema."
+    },
+    {
+     "id": "Z4",
+     "text": "[error-handling] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:165 \u2014 `await eventManager.updateCalendarAttendees(evt, booking)` runs after the attendees are already committed (line 91) and is not guarded. Scenario: a calendar API error makes the mutation fail with an error toast, although the guests are saved and the emails were not sent. A retry then hits \"emails_must_be_unique_valid\" because the guests now exist. Fix: wrap it in try/catch like the email step, or send the emails regardless."
+    },
+    {
+     "id": "Z5",
+     "text": "[auth-check] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:157 \u2014 `getUsersCredentials(ctx.user)` loads the caller's credentials, and `EventManager` is built from `...user`. Scenario: an attendee or team admin adds guests to someone else's booking. Their credentials are not the organizer's calendar credentials, so the organizer's calendar event is silently not updated, or the wrong calendar is touched. Fix: use the booking owner's credentials (`booking.user.credentials`, already included at line 31)."
+    },
+    {
+     "id": "Z6",
+     "text": "[missing-feature] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:122-142 \u2014 `evt` has no `team` field, although the booking is loaded with `eventType` and email-manager.ts:529-537 loops over `calendarEvent.team?.members`. Scenario: for a team event, team members never get the guests-added email, so that branch is dead code. The `team.name` used in the attendee subject (attendee-add-guests-email.ts:25) is also never set. Fix: build `team` from `eventType.team` as the other handlers do."
+    },
+    {
+     "id": "Z7",
+     "text": "[data-loss] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:35-67 \u2014 no check on booking status or time. Scenario: calling the mutation directly on a CANCELLED, REJECTED or already-finished booking still adds attendees, updates the calendar and emails everyone. The UI only offers the action on some bookings, but the server does not enforce it. Fix: reject non-ACCEPTED/PENDING or past bookings."
+    },
+    {
+     "id": "Z8",
+     "text": "[auth-check] packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:51-55 \u2014 any existing attendee may add unlimited guests, and every attendee is then emailed. For seated events (`seatsShowAttendees`) this lets one attendee expose and mass-email others. Scenario: attendee A adds many addresses. Nothing caps the count (the schema has no `.max()`), and the booking's organizer gets no confirmation step. Fix: limit to the organizer and team admins or cap the array; confirm this is the intended policy."
+    },
+    {
+     "id": "Z9",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:172-173 \u2014 the catch logs a fixed string and drops `err`, so a failed email cannot be diagnosed."
+    },
+    {
+     "id": "Z10",
+     "text": "packages/trpc/server/routers/viewer/bookings/addGuests.handler.ts:83-90 \u2014 new guests are stored with `name: \"\"`. `OrganizerAddGuestsEmail` uses `attendees[0].name` in the subject; this is fine for existing attendees, but attendee-facing emails greet an empty name for new guests."
+    },
+    {
+     "id": "Z11",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:37-48 \u2014 `isInvalidEmail` is never reset on success or when the dialog is closed via the overlay or ESC (`onOpenChange`). Only the Cancel button resets it. The error message reappears on the next open."
+    },
+    {
+     "id": "Z12",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:52 \u2014 `multiEmailValue.length === 0` is never true in practice (initial state `[\"\"]`, and removing the last row leaves `[]`, which then returns silently with no feedback)."
+    },
+    {
+     "id": "Z13",
+     "text": "apps/web/components/dialog/AddGuestsDialog.tsx:44 \u2014 the error toast shows `${err.data?.code}: ${t(err.message)}`, which is always truthy, so the `|| t(\"unable_to_add_guests\")` fallback is unreachable. The new key `unable_to_add_guests` in common.json is unused."
+    },
+    {
+     "id": "Z14",
+     "text": "apps/web/components/booking/BookingListItem.tsx:194 \u2014 the action id `\"add_members\"` and the `add_members` test id in AddGuestsDialog.tsx:96 do not match the \"guests\" naming used everywhere else. A mismatched label; no failure."
+    },
+    {
+     "id": "Z15",
+     "text": "packages/ui/form/MultiEmail.tsx:33 \u2014 `<Tooltip content=\"Remove email\">` is a hardcoded English string and is not translated."
+    },
+    {
+     "id": "Z16",
+     "text": "packages/ui/form/MultiEmail.tsx:7-13 \u2014 `setValue` and `readOnly` are required props; `value = value || []` reassigns a parameter. No behavioural impact."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 22,
+  "title": "Enhance embed URL handling and validation system",
+  "golden": [
+   {
+    "id": "g22_0",
+    "comment": "The PollFeed job calls open(SiteSetting.feed_polling_url) without validating the URL, allowing an attacker who controls the feed_polling_url site setting to make the server fetch arbitrary internal or external URLs."
+   },
+   {
+    "id": "g22_1",
+    "comment": "The current origin validation using indexOf is insufficient and can be bypassed. An attacker could use a malicious domain like evil-discourseUrl.com to pass this check."
+   },
+   {
+    "id": "g22_2",
+    "comment": "postMessage targetOrigin should be the origin (scheme+host+port), not the full referrer URL; using the full URL will cause the message to be dropped and prevent resizing."
+   },
+   {
+    "id": "g22_3",
+    "comment": "The code sets X-Frame-Options: ALLOWALL which completely disables clickjacking protection. The referer validation can be bypassed (referer headers are easily spoofed), and the fallback to empty string for nil referer masks validation failures."
+   },
+   {
+    "id": "g22_4",
+    "comment": "The TopicEmbed.import method is susceptible to a NoMethodError if the contents parameter is nil when attempting to append a string, and an XSS vulnerability due to unescaped url interpolation in the generated HTML."
+   },
+   {
+    "id": "g22_5",
+    "comment": "The ERB block closes with end if, which is invalid Ruby/ERB and will raise at render; it should just be end to close the if block."
+   },
+   {
+    "id": "g22_6",
+    "comment": "Calling `i.content.scrub` assumes that `i.content` is always populated. However, many RSS feeds do not provide a `content` field, leading to a potential nil pointer exception when `i.content` is nil. A fallback to `description` should be implemented to prevent crashes."
+   },
+   {
+    "id": "g22_7",
+    "comment": "An unescaped request header (request.referer) is interpolated into JavaScript without proper escaping, which can lead to XSS vulnerabilities if the referer contains malicious content. This issue can allow attackers to execute arbitrary scripts in the context of the application."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "app/models/post.rb:133 (with app/jobs/scheduled/poll_feed.rb:35 and app/models/topic_embed.rb:22) - Stored XSS. Posts with cook_method raw_html skip the whole cooking/sanitizing pipeline, and `cooked = raw` is then rendered unescaped in the main forum and in embed/best.html.erb (`raw post.cooked`). Feed content goes in completely unsanitized; `CGI.unescapeHTML` even turns escaped markup back into live tags. So `<script>`, `on*=` handlers, iframes and so on from the feed (or from comments the feed includes) run on the forum's origin. The import_remote path is only filtered by Readability's tag/attribute whitelist, which keeps `href`/`src` without checking the scheme, so `javascript:` links get through. The flag also sticks to the post: anyone who later edits it through the normal composer (the owner or staff) is writing raw HTML."
+    },
+    {
+     "id": "W2",
+     "text": "app/models/topic_embed.rb:13 - The URL is put straight into HTML (`<a href='#{url}'>#{url}</a>`) with no escaping. A URL with a `'` in it (allowed by URI, e.g. `http://host/page?'onmouseover='alert(1)'`) breaks out of the attribute. Because embed_url comes from the anonymous `embed_url` query parameter (see item 3) and the post is rendered as raw HTML, an unauthenticated attacker can plant script in a new topic."
+    },
+    {
+     "id": "W3",
+     "text": "app/controllers/embed_controller.rb:15 / :26 - The only gate on `/embed/best` is the Referer header, and any non-browser client can forge it. Anyone can then make the server fetch and import any URL on the embeddable host. The throttle is per exact URL (lib/topic_retriever.rb:26), so changing the query string (`?a=1`, `?a=2`, ...) gets past it and makes unlimited new topics/posts, plus outbound fetches and a full feed poll each time. Nothing normalizes or rate-limits URLs per client."
+    },
+    {
+     "id": "W4",
+     "text": "app/controllers/embed_controller.rb:19 - `discourse_expires_in` stores the response in the anonymous Redis cache, keyed only by host and request URI. The middleware serves cached responses before the controller runs, so `ensure_embeddable` (the referer check) is skipped for up to a minute after any legitimate view. The cached `X-Frame-Options: ALLOWALL` header and the first visitor's `request.referer`, baked into the layout's postMessage target (app/views/layouts/embed.html.erb:11), get replayed to every other requester. The \"loading\" page is cached the same way, so its 30-second reload keeps getting the stale loading page even after the topic exists."
+    },
+    {
+     "id": "W5",
+     "text": "app/jobs/scheduled/poll_feed.rb:29 (also app/models/topic_embed.rb:48) - Uses `Kernel#open` from open-uri on a string from settings or input. `Kernel#open` runs a shell command when the string starts with `|`, so an admin can get command execution on the server by setting `feed_polling_url` to `|cmd`. `import_remote` has the same problem with `t[:link]` values from a Disqus export file. Neither call has a timeout or a size limit. Use `URI.parse(url).open` / Net::HTTP after checking the scheme."
+    },
+    {
+     "id": "W6",
+     "text": "app/jobs/scheduled/poll_feed.rb:35 - Assumes every item has `content`. SimpleRSS only fills `content` for Atom; plain RSS 2.0 items use `description` (or `content_encoded`). For those items, `i.content` is nil and `nil.scrub` raises NoMethodError. With `retry: false` the whole poll stops, so RSS feeds never import. The same applies to TopicRetriever, which calls PollFeed synchronously."
+    },
+    {
+     "id": "W7",
+     "text": "app/models/topic_embed.rb:64 / :70 - `absolutize_urls` treats protocol-relative URLs (`//cdn.example.com/x.png`) as root-relative. It strips both slashes and produces `http://host/cdn.example.com/x.png`, which breaks every protocol-relative link and image. It also always uses the article's host, not a proper base-URL join, and ignores relative paths with no leading slash."
+    },
+    {
+     "id": "W8",
+     "text": "app/models/topic_embed.rb:32-36 - The update path assumes `embed.post` still exists. If the imported post or topic was deleted, `post` is nil and `PostRevisor.new(nil).revise!` raises NoMethodError on every poll. Likewise, `topic_id_for_embed` keeps returning the deleted topic's id, so the controller builds a TopicView for a deleted topic and errors instead of re-importing."
+    },
+    {
+     "id": "W9",
+     "text": "app/views/embed/best.html.erb:6 - `<%- end if %>` is a typo. The trailing `if` turns the next generated template statement into a modifier condition, which Ruby evaluates before the if/else block, so output is emitted out of order. It should be `<%- end %>`."
+    },
+    {
+     "id": "W10",
+     "text": "app/views/embed/best.html.erb:16-17 - `post.user.small_avatar_url` / `post.user.username` raise NoMethodError when a post's user has been deleted (user nil), which breaks the whole embed for that topic."
+    },
+    {
+     "id": "W11",
+     "text": "app/assets/javascripts/embed.js:17 - The postMessage origin check is a substring test (`discourseUrl.indexOf(e.origin) === -1`), not an equality check. Any origin that is a prefix/substring of discourseUrl (e.g. `https://forum.example.co` for `https://forum.example.com/`) is accepted and can resize the iframe. It should compare against the exact origin."
+    },
+    {
+     "id": "W12",
+     "text": "lib/topic_retriever.rb:27-28 - The throttle does SETNX followed by a separate EXPIRE, which is not atomic. If the process dies or Redis errors between the two calls, the key never expires and that URL can never be retrieved again (unless by staff). Use `SET key 1 NX EX 60`."
+    },
+    {
+     "id": "W13",
+     "text": "db/migrate/20131217174004_create_topic_embeds.rb:6 - `embed_url` is a `string` (varchar(255)) with a unique index. Article URLs longer than 255 characters (common with slugs and query strings) make the insert fail, so those articles can never be imported or embedded. The URL is also stored and looked up as an exact string with no normalization, so trailing-slash, http/https or query-string variants create duplicate topics."
+    },
+    {
+     "id": "W14",
+     "text": "db/migrate/20131223171005_create_top_topics.rb:3 (and 20131217174004_create_topic_embeds.rb:3) - This edits an existing, already-shipped migration to add `force: true`. That does nothing on databases that already ran it. Where it does run, `force: true` silently drops an existing table and its data. The new topic_embeds migration also uses `force: true`. The unrelated whitespace/EOF churn in 20131210181901_migrate_word_counts.rb is noise in the same vein."
+    },
+    {
+     "id": "W15",
+     "text": "lib/tasks/disqus.thor:148 - The Disqus importer regressed. The `--category` option was removed, so imported topics can no longer go into a category, and the thread's original `created_at` is no longer kept (topics are dated at import time). Every thread now does a live HTTP fetch of `t[:link]`. Any dead or 404 link (common in old Disqus exports) raises OpenURI::HTTPError and aborts the whole import. Re-running the import returns the existing embedded post and duplicates all the comments."
+    },
+    {
+     "id": "W16",
+     "text": "Gemfile:210-211 - The new gems `ruby-readability` and `simple-rss` were only added to Gemfile_rails4.lock. Gemfile.lock (RAILS3 mode) and Gemfile_rails_master.lock were not updated, so frozen/deployment bundles fail in those modes."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[injection] app/models/topic_embed.rb:13 \u2014 the embed URL is put into the post HTML unescaped (`<a href='#{url}'>#{url}</a>`), and raw_html posts skip all sanitising (app/models/post.rb:133 returns `raw` as `cooked`). Scenario: an anonymous client (the Referer header is client-supplied, embed_controller.rb:26) requests `/embed/best?embed_url=http://<embeddable_host>/some-post?x='onmouseover='alert(document.cookie)'`. URI() accepts the quotes (checked: host parses as the embeddable host), TopicRetriever's host check passes, open-uri fetches the page (query strings usually return 200), and import adds `<a href='...?x='onmouseover='alert(...)''>`. Nokogiri in absolutize_urls re-serialises this as a real `onmouseover` attribute, and it is stored as `cooked` and shown to every visitor of the new forum topic. Fix: build the link with Nokogiri/ERB::Util.html_escape (or sanitise raw_html output through the normal whitelist) before storing."
+    },
+    {
+     "id": "X2",
+     "text": "[config] app/views/layouts/embed.html.erb:4 / app/assets/javascripts/embed.js \u2014 neither `embed.css` nor `embed.js` is added to `config.assets.precompile` (config/application.rb:61 lists the precompiled bundles; production.rb:23 sets `assets.compile = false`). Scenario: in production the embedding site has no URL to load embed.js from, so the iframe is never created. `stylesheet_link_tag 'embed'` either raises AssetNotPrecompiledError (Rails 3.2, RAILS3=1) or links to a 404 stylesheet (sprockets-rails 2.0.1, Rails 4). Fix: add 'embed.js' and 'embed.css' to config.assets.precompile."
+    },
+    {
+     "id": "X3",
+     "text": "[input-validation] app/controllers/embed_controller.rb:9-15 \u2014 any anonymous request can make the server create a topic for any URL on the embeddable host. The only checks are a spoofable Referer and the host comparison. The throttle (lib/topic_retriever.rb:26) and the uniqueness of TopicEmbed are both per exact URL string. Scenario: a script hitting `embed_url=http://host/post?n=1..10000` makes the server do 10000 outbound fetches and create up to 10000 topics as embed_by_username. When feed polling is on, each request also triggers a full synchronous feed poll (lib/topic_retriever.rb:41). Fix: normalise or strip query strings, and add a global (not per-URL) rate limit for anonymous retrieval."
+    },
+    {
+     "id": "X4",
+     "text": "[error-handling] app/controllers/embed_controller.rb:15 + app/views/embed/loading.html.erb:9 \u2014 the controller never checks that embed_url's host matches embeddable_host (or that retrieval can succeed) before showing the loading page. Scenario: if the blog page is `https://www.host` while the setting is `host`, or the fetch errors (404 or timeout in open-uri), TopicRetriever does nothing. The iframe then shows \"Loading Discussion...\" and reloads every 30 s forever, and a logged-in viewer enqueues a new RetrieveTopic job on every reload. Fix: validate the embed_url host in the controller and return an error, and stop reloading after a few tries."
+    },
+    {
+     "id": "X5",
+     "text": "[error-handling] app/controllers/embed_controller.rb:13 / app/models/topic_embed.rb:32-36 \u2014 soft-deleted topics or posts are not handled. Topic and Post use the Trashable default_scope (lib/trashable.rb:5). Scenario A: a moderator deletes the imported topic. TopicEmbed still returns its id, TopicView raises NotFound, and the embed shows an error permanently because nothing is ever re-imported. Scenario B: the first post is deleted, so `embed.post` is nil and `PostRevisor.new(nil).revise!` raises NoMethodError the next time the feed content changes. Fix: handle a missing topic/post (drop or recreate the embed) in both paths."
+    },
+    {
+     "id": "X6",
+     "text": "[error-handling] app/jobs/scheduled/poll_feed.rb:31-36 \u2014 one bad feed item aborts the whole poll. Nothing is rescued per item. Scenario: an RSS 2.0 item without a `content` element (`i.content` is nil, so `nil.scrub` raises), an item with no title (topic title NOT NULL with skip_validations), a deleted post (FIX 3) or a RecordNotUnique race with RetrieveTopic all stop every later item from importing. Because TopicRetriever calls PollFeed synchronously (lib/topic_retriever.rb:41), the same error also kills the retrieve job before its `fetch_http` fallback runs. Fix: rescue/log per item, and fall back to description when content is blank. [unverified: exact SimpleRSS item accessors, gem source not readable here]"
+    },
+    {
+     "id": "X7",
+     "text": "[injection] app/jobs/scheduled/poll_feed.rb:29 \u2014 `open(SiteSetting.feed_polling_url)` uses Kernel#open, which runs a shell command when the string starts with `|`. Scenario: an admin (or anyone who takes over an admin account) sets feed_polling_url to `|<command>`, and the hourly job runs it on the server. Fix: use `URI.parse(url).open` / `open-uri` explicitly, after checking for an http(s) scheme."
+    },
+    {
+     "id": "X8",
+     "text": "[input-validation] app/models/topic_embed.rb:31 / app/models/post.rb:133 \u2014 imported HTML is stored and served as `cooked` with no sanitising. The RSS path only runs `CGI.unescapeHTML` (poll_feed.rb:35). Scenario: any `<script>`, `<iframe>`, `on*` attribute or `javascript:` href in the feed item (for example a compromised blog or a feed that includes user content) runs in the forum for every reader. Readability's tag whitelist still lets `javascript:` hrefs through. Fix: run raw_html content through the same sanitiser PrettyText uses."
+    },
+    {
+     "id": "X9",
+     "text": "[other] app/models/topic_embed.rb:64,70 \u2014 protocol-relative URLs are corrupted: `//cdn.example.com/a.png` starts with '/', so it becomes `http://host/cdn.example.com/a.png` and the image breaks. Also line 59 drops a non-default port when it is 80/443 on the other scheme (http://host:443). Fix: skip values starting with '//' and compare the port with `uri.default_port`."
+    },
+    {
+     "id": "X10",
+     "text": "[deps] Gemfile:209-211 \u2014 the new gems were added only to Gemfile_rails4.lock. Gemfile.lock (used with RAILS3=1) and Gemfile_rails_master.lock were not updated. Scenario: `bundle install --deployment` with RAILS3=1 or RAILS_MASTER fails because the Gemfile changed. Fix: regenerate the other lockfiles."
+    },
+    {
+     "id": "X11",
+     "text": "[scope-creep] lib/tasks/disqus.thor:148 \u2014 the Disqus importer lost its `--category` option and no longer sets the topic `created_at` from the Disqus thread. It now fetches every thread link over HTTP, and an open-uri error (dead link) raises and aborts the whole import. Scenario: re-running an import puts every topic in Uncategorized with today's date, and the run stops at the first 404. Fix: keep category/created_at and rescue fetch errors per thread."
+    },
+    {
+     "id": "X12",
+     "text": "app/views/embed/best.html.erb:6 \u2014 `<%- end if %>` has a stray `if`, so the next template statement (the whitespace append before the logo) becomes the modifier's condition. It renders only by accident and may be a syntax error under another ERB handler."
+    },
+    {
+     "id": "X13",
+     "text": "app/jobs/scheduled/poll_feed.rb:20-22 \u2014 `feed_key` (and the `digest/sha1` require for it) is never used."
+    },
+    {
+     "id": "X14",
+     "text": "app/jobs/regular/retrieve_topic.rb:1 \u2014 `require_dependency 'email/sender'` is a leftover and isn't used."
+    },
+    {
+     "id": "X15",
+     "text": "config/locales/server.en.yml:37 \u2014 `embed.permalink` is never used."
+    },
+    {
+     "id": "X16",
+     "text": "spec/controllers/embed_controller_spec.rb:8 \u2014 the test is named \"is 404 without an embed_url\" but fails on the embeddable_host before_filter (403), so it never exercises the missing-param path."
+    },
+    {
+     "id": "X17",
+     "text": "spec/jobs/poll_feed_spec.rb:18,24 \u2014 \"requires feed_polling_url\" and \"requires embed_by_username\" can't fail for the stated reason: feed_polling_enabled defaults to false, so poll_feed is never called either way."
+    },
+    {
+     "id": "X18",
+     "text": "spec/jobs/poll_feed_spec.rb:2 \u2014 the unrelated `require_dependency 'jobs/regular/process_post'` is a leftover."
+    },
+    {
+     "id": "X19",
+     "text": "[race] lib/topic_retriever.rb:27-28 \u2014 `setnx` and `expire` are two separate commands. Scenario: the worker dies or Redis errors between them, so the key never expires and that URL is never retrieved again for non-staff users. Fix: use `SET key 1 NX EX 60` in one call."
+    },
+    {
+     "id": "X20",
+     "text": "[scope-creep] db/migrate/20131223171005_create_top_topics.rb:3 \u2014 an existing, unrelated migration was edited to add `force: true`, which drops `top_topics` if it exists when this migration runs. Scenario: a database where the table exists but the migration isn't recorded loses the table's data on migrate. Fix: revert the edit."
+    },
+    {
+     "id": "X21",
+     "text": "[input-validation] app/assets/javascripts/embed.js:17 \u2014 the origin check uses a substring match: `discourseUrl.indexOf(e.origin)`. Scenario: if discourseUrl is `https://forum.example.com/`, a page on `https://forum.example.co` (or `https://forum.ex`) passes the check and can resize the iframe. Fix: compare `e.origin` exactly with the origin parsed from discourseUrl."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "XSS vulnerability: the `url` parameter on line 13 is interpolated directly into HTML without escaping. Since the href uses single quotes, a URL like `http://evil.com/'><script>alert(1)</script>` breaks out of the attribute and injects script tags. Combined with `cook_method: raw_html` (bypassing sanitization) and `raw post.cooked` in the embed view, this allows arbitrary JavaScript execution. The URL should be HTML-escaped with `ERB::Util.html_escape` or `CGI.escapeHTML` before interpolation."
+    },
+    {
+     "id": "Y2",
+     "text": "ERB syntax error on line 6: `<%- end if %>` should be `<%- end %>`. In Ruby, `end if` is a postfix conditional modifier that requires a condition expression, but none is provided here. This will raise a `SyntaxError` when rendering the embed view, completely breaking the embeddable comments feature for any topic with posts."
+    },
+    {
+     "id": "Y3",
+     "text": "On line 35, `i.content` returns `nil` for RSS 2.0 feeds that use `<description>` instead of `<content>`, causing `NoMethodError` when `.scrub` is called on `nil`. Since the job has `sidekiq_options retry: false`, this crashes the entire feed polling job with no retry. Should fall back to `i.description` and guard against nil."
+    },
+    {
+     "id": "Y4",
+     "text": "The origin check `discourseUrl.indexOf(e.origin) === -1` on line 17 uses substring matching, which allows any origin that is a prefix/substring of `discourseUrl` to pass validation. Should use strict origin comparison: `new URL(discourseUrl).origin === e.origin`."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "app/models/topic_embed.rb:13 - Stored XSS. The \"Imported from\" footer puts the URL into `<a href='#{url}'>#{url}</a>` without escaping it, and the post is saved with `cook_method: raw_html`, so the HTML is shown exactly as written. The URL can come from the anonymous `embed_url` query parameter (EmbedController -> RetrieveTopic -> TopicRetriever -> import_remote). The only check is that the host matches, and Ruby's URI accepts `'` in paths and queries. So `http://<embeddable_host>/post?x='onmouseover='alert(document.cookie)` breaks out of the attribute (Nokogiri then turns it into a real attribute) and puts a script into a forum topic that every user, admins included, will view."
+    },
+    {
+     "id": "Z2",
+     "text": "app/models/post.rb:133 (with app/jobs/scheduled/poll_feed.rb:35) - Raw HTML is never sanitized. `Post#cook` returns `raw` unchanged for raw_html posts. poll_feed runs `CGI.unescapeHTML` on the feed content, which turns escaped text like `&lt;script&gt;` into live markup, and stores it as is. The Readability allow-list also keeps `href` with `javascript:` URLs. On top of that, anyone who later edits an imported post (the embed user or staff) has their edit rendered as raw HTML instead of Markdown. Remote content gets full HTML/JS injection into the forum."
+    },
+    {
+     "id": "Z3",
+     "text": "app/models/topic_embed.rb:21-29 - The code doesn't check whether PostCreator succeeded. `creator.create` returns an unsaved post that has errors (for example after the host-spam rollback: the embed user is a basic/new user and the \"Imported from\" link points at the same host on every import, so this fires from the 3rd import on). `post.present?` is still true, so `TopicEmbed.create!(topic_id:/post_id: nil)` raises a NOT NULL violation and the job crashes. Wrapping PostCreator in `Topic.transaction` also breaks its own rollback handling: the `ActiveRecord::Rollback` raised inside the nested `Post.transaction` gets swallowed instead of rolling anything back."
+    },
+    {
+     "id": "Z4",
+     "text": "app/models/topic_embed.rb:64 and :70 - absolutize_urls treats every URL that starts with \"/\" as root-relative, including protocol-relative ones. `//cdn.example.com/a.png` becomes `http://host/cdn.example.com/a.png`, which breaks imported images and links. Relative paths without a leading slash (`img/a.png`) are left as they are and break too."
+    },
+    {
+     "id": "Z5",
+     "text": "app/controllers/embed_controller.rb:15 / lib/topic_retriever.rb:24-41 - embed URLs are never normalized or limited. The throttle key is the exact URL string, so an anonymous client (the Referer check is just a header and easy to fake) can add `?1`, `?2`, `#x` and so on, or switch http/https or add a trailing slash. Every variant fetches the remote page and creates a new topic as the embed user, and every new URL also triggers a full synchronous re-poll of the RSS feed (topic_retriever.rb:41). The same article can also end up as several duplicate topics."
+    },
+    {
+     "id": "Z6",
+     "text": "app/controllers/embed_controller.rb:19 - `discourse_expires_in` turns on the anonymous cache, whose key is only HTTP_HOST + REQUEST_URI. Within the cache window, later anonymous requests get the cached page without running `ensure_embeddable`, so the Referer check is skipped. They also get the first requester's Referer baked into the layout's postMessage targetOrigin (layouts/embed.html.erb:10), which breaks the resize when the scheme or port differs. Finally, the \"loading\" page stays cached for up to a minute after the topic exists."
+    },
+    {
+     "id": "Z7",
+     "text": "app/jobs/scheduled/poll_feed.rb:35 - `i.content.scrub` assumes Atom `<content>`. For a normal RSS 2.0 item (only `<description>` / `content:encoded`), `i.content` is nil, so the job raises NoMethodError and stops the whole feed poll. That poll also runs synchronously inside TopicRetriever, so retrieval fails too."
+    },
+    {
+     "id": "Z8",
+     "text": "app/jobs/scheduled/poll_feed.rb:32-36 - The feed's `link` / `title` values are used without decoding entities. A link containing `&amp;` is stored as the embed_url, so it never matches the real page URL the embed script sends. That page then gets imported again over HTTP as a second topic, and titles show up with literal `&amp;` and similar entities."
+    },
+    {
+     "id": "Z9",
+     "text": "app/models/topic_embed.rb:32-36 - If the embedded post or topic has been deleted, `embed.post` is nil, so `PostRevisor.new(nil).revise!` crashes on the next feed update. Meanwhile `topic_id_for_embed` still returns the deleted topic's id, so the iframe shows a NotFound error and the article is never imported again."
+    },
+    {
+     "id": "Z10",
+     "text": "app/views/embed/loading.html.erb:8 - The loading page reloads every 30 seconds with no limit. Whenever retrieval can't succeed (embed_url host differs from embeddable_host, embed_by_username blank or missing, fetch error, rule 3 failure), the iframe shows \"Loading Discussion...\" forever and keeps enqueueing retrieve jobs."
+    },
+    {
+     "id": "Z11",
+     "text": "lib/tasks/disqus.thor:148 - Regression in the Disqus importer. The `--category` option was removed, and topic `created_at` is no longer set from the Disqus thread. Every thread link is now fetched over HTTP through `import_remote`, which has no error handling, so one dead or 404 link (OpenURI::HTTPError) or bad host stops the entire import. `import_remote` (topic_embed.rb:48) also calls `open(url)` without requiring open-uri itself and depends on another file having loaded it."
+    },
+    {
+     "id": "Z12",
+     "text": "app/assets/javascripts/embed.js:17 - The postMessage origin check is a substring test (`discourseUrl.indexOf(e.origin)`), so any origin that is a prefix of the forum URL passes (e.g. `http://forum.example.co` for `http://forum.example.com/`). The check should compare exact origins."
+    },
+    {
+     "id": "Z13",
+     "text": "app/views/embed/best.html.erb:6 - `<%- end if %>` leaves a dangling `if` modifier. With standard ERB the template is a syntax error. Under Erubis it only parses by accident, because the next buffer-append statement becomes the condition. It should be `<%- end %>`."
+    },
+    {
+     "id": "Z14",
+     "text": "Gemfile:209-211 - New gems were added, but only Gemfile_rails4.lock was updated. Gemfile.lock (RAILS3) and Gemfile_rails_master.lock don't contain ruby-readability / simple-rss / guess_html_encoding, so frozen or deployment bundle installs in those modes fail."
+    },
+    {
+     "id": "Z15",
+     "text": "db/migrate/20131223171005_create_top_topics.rb:3 - An unrelated, already-shipped migration was edited to add `force: true`, which drops an existing top_topics table if the migration is re-run. db/migrate/20131210181901_migrate_word_counts.rb also got unrelated whitespace and end-of-file churn."
+    },
+    {
+     "id": "Z16",
+     "text": "spec/jobs/poll_feed_spec.rb:18-28 - The \"requires feed_polling_url\" and \"requires embed_by_username\" specs pass trivially, because feed_polling_enabled defaults to false, so they don't test what they claim. Nothing tests poll_feed itself, import_remote, the RetrieveTopic job or the update/failure paths of TopicEmbed.import, which is why issues 3-9 went unnoticed."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 23,
+  "title": "FEATURE: Localization fallbacks (server-side)",
+  "golden": [
+   {
+    "id": "g23_0",
+    "comment": "The @loaded_locales instance variable in translate_accelerator.rb is lazily initialized and accessed by multiple concurrent threads without synchronization."
+   },
+   {
+    "id": "g23_1",
+    "comment": "Consider normalizing the input locale (e.g., to a symbol) when checking/loading here to avoid double-loading if the same locale is passed as a String vs Symbol (also applies to other locations in the PR)."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "FallbackLocaleList class inherits from Hash but only implements [] and ensure_loaded!, meaning other Hash methods could return unexpected results if called by the i18n framework internally"
+    },
+    {
+     "id": "W2",
+     "text": "ensure_loaded! call happens on every request, which has performance implications"
+    },
+    {
+     "id": "W3",
+     "text": "Use of send(:include) to monkey-patch backend classes is fragile across gem upgrades"
+    },
+    {
+     "id": "W4",
+     "text": "No test files are included in the diff for the new i18n fallback system"
+    },
+    {
+     "id": "W5",
+     "text": "The translate_accelerator.rb freedom patch has its own locale loading logic, and the new ensure_loaded! method adds another entry point that should be verified for race conditions or double-loading issues"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "app/controllers/application_controller.rb:159 - Fallback locales are only preloaded in the controller `set_locale` filter. I18n only lazy-loads `config.locale` (translate_accelerator.rb translate), so every other place that sets a locale never loads the site-default or `en` fallbacks. That covers Sidekiq jobs (app/jobs/base.rb:151 sets `I18n.locale`), mailers, `I18n.with_locale` in lib/post_destroyer.rb:102, and rake tasks. A key missing from the current locale then fails to fall back and returns \"translation missing\". Only controller requests get the feature."
+    },
+    {
+     "id": "X2",
+     "text": "lib/freedom_patches/translate_accelerator.rb:72 - The no-args translation cache key is `key + config.locale + backend.object_id`. It ignores the fallback chain, which now depends on `SiteSetting.default_locale`, and that is per-site in multisite. The cache is also never invalidated when a fallback locale is loaded later. A lookup made before the fallback was loaded, for example in a job (see item 1), caches the \"translation missing\" string. It is then served for that locale even once the fallback is loaded. In multisite, a fallback resolved from site A's default locale is served to site B."
+    },
+    {
+     "id": "X3",
+     "text": "config/initializers/i18n.rb:17 - `FallbackLocaleList#[]` calls `SiteSetting.default_locale` on every translation miss. It raises or hits the DB when SiteSetting or the DB is unavailable, such as rake tasks, assets precompile and `db:migrate` before the settings table exists. `lib/tasks/db.rake` set_locale already needs `rescue :en` for exactly this case. Previously `config.i18n.fallbacks = true` had no DB dependency. There is no `rescue` or `:en` default here."
+    },
+    {
+     "id": "X4",
+     "text": "lib/freedom_patches/translate_accelerator.rb:62 - `ensure_loaded!` sets `@loaded_locales ||= []` and calls `load_locale` outside `LOAD_MUTEX`, so the check-then-load is racy. `translate` itself (line 69 and following) still assumes `@loaded_locales` is non-nil, so initialization is inconsistent. The method is also a public `I18n.ensure_loaded!` override added with no test."
+    },
+    {
+     "id": "X5",
+     "text": "config/initializers/i18n.rb:1 - No specs were added for the feature. That means no test of the fallback order (user locale, site locale, en), of `ensure_loaded!`, or of the removed `config.i18n.fallbacks` settings. The removal from production.rb, profile.rb and cloud66 production.rb means any environment that relied on the Rails option, such as the development and test environments, now gets different behavior, and none of it is verified."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[broken-flow] lib/freedom_patches/translate_accelerator.rb:62 (called only from app/controllers/application_controller.rb:159) \u2014 the fallback locales are loaded only in ApplicationController#set_locale. `I18n.translate` still loads only `config.locale` (line 68), and `load_translations` is overridden to load nothing by itself (lines 25-29). Scenario: the site default locale is `de`. A Sidekiq job (app/jobs/base.rb:151 sets `I18n.locale = SiteSetting.default_locale`), `I18n.with_locale(user.effective_locale)` in app/services/post_alerter.rb:138, or `I18n.with_locale` in lib/post_destroyer.rb:102 asks for a key that `de` lacks. The chain is [:de, :de, :en] and `:en` was never loaded, so the lookup returns \"translation missing\" instead of the English text. The same applies to a user's locale when the site default is not loaded. Fix: have `translate` (or the fallback chain) call `ensure_loaded!` for every locale in `I18n.fallbacks[locale]`, not only in the controller."
+    },
+    {
+     "id": "Y2",
+     "text": "[other] lib/freedom_patches/translate_accelerator.rb:70 together with config/initializers/i18n.rb:17 \u2014 the translation cache key is `\"#{key}#{config.locale}#{config.backend.object_id}\"`. The result now also depends on `SiteSetting.default_locale`, which is per site in multisite (RailsMultisite is used) and can be changed by an admin. Scenario: site A (default `de`) translates a key that `es` lacks and the cache stores the German text under that key. Site B (default `fr`) in the same process, or site A after the admin switches to `fr`, then gets the cached German text. Nothing calls `I18n.reload!` on a setting change, so the entry stays until restart. Fix: include the default locale in the cache key, or clear the cache when `default_locale` changes."
+    },
+    {
+     "id": "Y3",
+     "text": "[other] config/initializers/i18n.rb:9 (with the removal of `config.i18n.fallbacks` from production.rb, profile.rb and the cloud66 production.rb) \u2014 fallbacks are now on in every environment, including development and test, where they were previously production and profile only. Scenario: a missing key in a locale used to show \"translation missing\" in dev/test. It now silently resolves to English, so missing-translation bugs in dev and in specs are hidden and any spec that asserts the missing-translation behaviour changes. Not in GOAL as written. Report-only; accept if intended."
+    },
+    {
+     "id": "Y4",
+     "text": "config/initializers/i18n.rb:3-4 \u2014 `I18n::Backend::Simple.send(:include, ...)` and `I18n.backend.class.send(:include, ...)` assume `I18n.backend` is a `Simple` at load time. A plugin or other config that swaps the backend skips Fallbacks without warning."
+    },
+    {
+     "id": "Y5",
+     "text": "config/initializers/i18n.rb:16 \u2014 the TODO comment describes per-language fallback, but the code is not per-language. The comment is fine as a TODO, but `uniq.compact` runs on every uncached translate and allocates a new array each time."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "app/controllers/application_controller.rb:159 - Fallback locales are only loaded in the web `set_locale` filter. The backend loads locale files lazily, and `translate` only loads `config.locale`. Fallback lookups go through `Backend::Fallbacks#translate`, which calls the backend directly and never calls `load_locale`. So every path that changes the locale outside a controller request never loads `:en` or the site default locale. These paths include `Jobs::Base` (app/jobs/base.rb:151, `I18n.locale = SiteSetting.default_locale`), `I18n.with_locale(user.effective_locale)` in PostAlerter and email sending, PostDestroyer (`with_locale`), and the console. In those paths a key missing in the user's locale still returns \"translation missing\" instead of falling back. The feature only works for controller requests."
+    },
+    {
+     "id": "Z2",
+     "text": "lib/freedom_patches/translate_accelerator.rb:67-77 - The LRU cache is process-wide and shared by all threads. The cache key is `key + locale + backend.object_id`. It also stores the \"translation missing: ...\" string that `translate_no_cache` returns, and that string is frozen. If a job or mailer thread looks up a key before the fallback locale is loaded, that miss is cached under the user's locale. Later web requests then get the cached \"translation missing\" string even though the fallback is now loaded. The cache key also ignores `SiteSetting.default_locale`. After an admin changes the default locale, stale fallback results keep being served, because the cache is not cleared."
+    },
+    {
+     "id": "Z3",
+     "text": "config/initializers/i18n.rb:17 - `FallbackLocaleList#[]` calls `SiteSetting.default_locale.to_sym` on every fallback lookup. This runs at I18n time with no guard, so it can fail wherever site settings are unavailable. That includes boot, rake tasks such as db:migrate and assets:precompile before the site_settings table exists or is loaded, and multisite before a connection is established. A missing translation in those contexts now raises a DB or NoMethodError (nil.to_sym) instead of returning \"translation missing\". An empty or blank default_locale gives `:\"\"`, which `compact` does not remove."
+    },
+    {
+     "id": "Z4",
+     "text": "config/initializers/i18n.rb:12-22 - `FallbackLocaleList` subclasses `Hash` but only overrides `[]`. It does not implement the `I18n::Locale::Fallbacks` API (`defaults`, `map`, `fetch`, `default`), and `fallbacks.each`, `keys` and `key?` are all empty or wrong. Anything else that uses `I18n.fallbacks` (plugins, i18n internals such as `exists?`) sees an empty hash. The fallback rules also cannot be extended per language, as the TODO notes."
+    },
+    {
+     "id": "Z5",
+     "text": "config/initializers/i18n.rb:9 - Fallbacks are included into `I18n.backend.class` (Simple) at initializer time. If the backend is replaced later (`I18n.backend=`, a plugin, a chain backend), the fallbacks module is lost silently. The module is also now enabled for every environment, including test and development. The previous setting was production-only, so spec behaviour changes with no spec coverage."
+    },
+    {
+     "id": "Z6",
+     "text": "lib/freedom_patches/translate_accelerator.rb:62-65 - `ensure_loaded!` sets `@loaded_locales ||= []` and checks `include?` outside LOAD_MUTEX. `I18n.reload!` assigns `@loaded_locales = []` without the mutex. Concurrent requests can race with the reload and load a locale twice, or check stale state. `translate` still calls `@loaded_locales.include?` with no nil guard, so it raises NoMethodError if it runs before `ensure_loaded!` or `reload!` has initialised the array."
+    },
+    {
+     "id": "Z7",
+     "text": "config/initializers/i18n.rb:20-22 - `ensure_loaded!` loads fallback locale files on demand on every request. The first request for a rare user locale blocks on YAML parsing for the user locale, the site locale and `:en`. A user whose `locale` has no file, or is invalid, raises from `I18n.locale=` before this code runs."
+    },
+    {
+     "id": "Z8",
+     "text": "(general) No tests were added for the fallback behaviour: a missing key in a user locale falling back to the site locale and then to en, loading in jobs and mailers, or cache behaviour. The removal of `config.i18n.fallbacks = true` from the cloud66, production and profile configs, plus the deletion of pluralization.rb, relies on initializer ordering that nothing verifies."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 24,
+  "title": "Advanced Query Processing Architecture",
+  "golden": [
+   {
+    "id": "g24_0",
+    "comment": "The applyTemplateVariables method is called with request.filters as the third parameter, but this parameter is not used in the corresponding test setup."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "public/app/plugins/datasource/loki/querySplitting.ts:296-299 - runSplitQuery now calls datasource.applyTemplateVariables (which also adds ad hoc filters via addAdHocFilters), but the split sub-requests are then sent through datasource.runQuery -> DataSourceWithBackend.query (packages/grafana-runtime/src/utils/DataSourceWithBackend.ts:185), which calls applyTemplateVariables again on every target. Interpolation and ad hoc filter injection therefore run twice. addLabelToQuery does not dedupe, so each ad hoc filter is added to the expression a second time (e.g. duplicate matchers or duplicate label filters). Already-interpolated text is also re-interpolated, so a literal `$name` coming from a variable value or label value gets expanded on the second pass. The fix is to interpolate in one place only, either here or in the backend call."
+    },
+    {
+     "id": "W2",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:49-52 - Sharding makes this worse. runShardSplitQuery applies template variables and ad hoc filters, then splitQueriesByStreamShard hands each shard group to runSplitQuery (line ~154, subRequest built from the already-interpolated targets), which applies them again at querySplitting.ts:299, and DataSourceWithBackend applies them a third time. Ad hoc filters can be added three times to each shard query. Before the change, this path called interpolateVariablesInQueries without ad hoc filters, so it did not duplicate filters. This is a regression."
+    },
+    {
+     "id": "W3",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:52 - The ad hoc filters are now baked into the expressions before shard detection and the label-values fetch. The stream selector used to fetch shard values (and `$__stream_shard__` injection via interpolateShardingSelector) now differs from what the old code built, and each query goes through the heavy applyTemplateVariables once per query. The sharding behaviour change is not covered by any test that passes request.filters. Neither new test sets request.filters, so the duplicate-filter bug in items 1 and 2 is never exercised."
+    },
+    {
+     "id": "W4",
+     "text": "public/app/plugins/datasource/loki/querySplitting.ts:299 - applyTemplateVariables strips `__range`, `__range_s`, `__range_ms`, `__auto`, `__interval` and `__interval_ms` from scopedVars and passes `$__interval` and `$__interval_ms` through. Interpolating before the split decision changes what querySupportsSplitting (the isQueryWithRangeVariable check, ~line 285) and calculateStep see, because they now receive the interpolated expr and step instead of the raw ones. A `$__range` that the global templateSrv or Scenes resolves on the frontend would no longer be detected, so such a query would be split and the range would be wrong. The check was previously done on raw expressions."
+    },
+    {
+     "id": "W5",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112 - `expect(datasource.applyTemplateVariables).toHaveBeenCalledTimes(5)` encodes the call count of the redundant repeated interpolation (once for the shard-level call and once per sub-request). It is brittle and effectively asserts the double-interpolation behaviour as correct. The new 'Interpolates queries before execution' tests in both test files mock `replace` and runQuery, so they never detect the repeated interpolation. They only check that the first runQuery call is interpolated, and they do not assert a single application."
+    },
+    {
+     "id": "W6",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:56-59 - The mocked applyTemplateVariables mutates the incoming query in place (`query.expr = ...`) and returns the same object. The real implementation returns a new object. The mock therefore hides copy semantics and shared-state effects between the shard-level and split-level calls."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[other] public/app/plugins/datasource/loki/querySplitting.ts:299 (together with shardQuerySplitting.ts:52 and shardQuerySplitting.ts:163) \u2014 Targets are now interpolated more than once on every request. applyTemplateVariables is not idempotent because addAdHocFilters (datasource.ts:1127, via addLabelToQuery in modifyQuery.ts:147) has no de-duplication. Non-shard split path: runSplitQuery (pass 1), then datasource.runQuery -> DataSourceWithBackend.query, which calls applyTemplateVariables again (DataSourceWithBackend.ts:185, pass 2). Before this change that path interpolated once. Shard path: runShardSplitQuery (1), runSplitQuery per shard group (2), backend query per chunk (3). Scenario: a dashboard with an ad hoc filter `k=\"v\"` sends `{a=\"b\", k=\"v\", k=\"v\"}` (or two `| k=\"v\"` label filters after a parser) to Loki, and the query inspector and Loki logs show the duplicated filters. A filter value or variable value that contains `$name` (for example `$foo` in an ad hoc value) is run through templateSrv.replace again on the later pass. If a variable called `foo` exists, the value is substituted a second time and the query changes. The extra templateSrv and lezer-parse work is repeated per shard group. Fix: interpolate in one place only, either mark targets as already interpolated or have the split functions not interpolate when they are called from runShardSplitQuery. Another option is to drop one of the layers and let runQuery's backend call do it."
+    },
+    {
+     "id": "X2",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112 \u2014 `toHaveBeenCalledTimes(5)` (1 call from runShardSplitQuery plus 4 from runSplitQuery) locks the repeated interpolation from FIX 1 into the test. It will break on any change to the shard grouping and would fail if FIX 1 is fixed."
+    },
+    {
+     "id": "X3",
+     "text": "public/app/plugins/datasource/loki/querySplitting.test.ts:75 and shardQuerySplitting.test.ts:84 \u2014 The new \"Interpolates queries before execution\" tests only pass because the mock templateSrv `replace` also replaces `$__auto`. The real applyTemplateVariables strips `__auto`, `__interval`, `__range` and the like from scopedVars (datasource.ts:1112) so they are left for the backend. The tests show that applyTemplateVariables is called, not that `$__auto` is interpolated in production, and the name and expectation (`[5m]`) say otherwise."
+    },
+    {
+     "id": "X4",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:56 and :173 \u2014 The applyTemplateVariables mock mutates and returns its input query, unlike the real one (datasource.ts:1134), which returns a copy. That hides any aliasing between request.targets and the interpolated queries."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "public/app/plugins/datasource/loki/querySplitting.ts:299 - runSplitQuery now calls datasource.applyTemplateVariables on every target, but those targets are interpolated again later. runQuery goes through DataSourceWithBackend.query, which calls applyTemplateVariables a second time. So the split path now interpolates twice, and the sharded path three times (see item 2). Ad hoc filters from request.filters are added to the expression on each pass, which produces duplicate label matchers. Variable values are run through interpolateQueryExpr on each pass, and any `$`-containing text a variable expands to gets re-expanded on the next pass. The step and legendFormat fields are also interpolated on the client and again on the backend. The change adds a second interpolation without removing the first."
+    },
+    {
+     "id": "Y2",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:52 (with :154) - runShardSplitQuery interpolates the targets once up front. splitQueriesByStreamShard then calls runSplitQuery for every shard group (line 154), and runSplitQuery now interpolates again (querySplitting.ts:299). This happens once per shard group and cycle, so interpolation cost and ad hoc filter duplication grow with the number of shard requests. The updated test shows the symptom: `applyTemplateVariables` is expected to be called 5 times, where the old code called `interpolateVariablesInQueries` once. The sharding logic (`interpolateShardingSelector`, `getSelectorForShardValues`) also receives selectors that have been interpolated and had filters added more than once."
+    },
+    {
+     "id": "Y3",
+     "text": "public/app/plugins/datasource/loki/querySplitting.ts:296-299 - Interpolation now happens after the `!query.hide` and `query.expr` filters but before `querySupportsSplitting` and `isLogsQuery`. The decision in `query()` (datasource.ts:~336, `requestSupportsSplitting`) is made on the raw, uninterpolated targets, while runSplitQuery partitions on the interpolated ones. A variable that expands to something containing `$__range`, or to a logs or metrics expression, can be routed differently from what the earlier check assumed. Two checks that should agree are applied to different forms of the query. Expressions that interpolate to an empty string are also not filtered out, because the `expr` filter runs before interpolation."
+    },
+    {
+     "id": "Y4",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.ts:49-52 - Behaviour regression against the removed interpolateVariablesInQueries path. That method set `datasource: this.getRef()` on each query, and applyTemplateVariables does not, so the datasource ref is no longer set on the interpolated targets. It also did not touch step or legendFormat, which are now interpolated on the client with `$__auto`, `__range*` and `__interval*` stripped from scopedVars. The step interpolation for `$__interval` and `$__auto` therefore differs from what the shard path did before."
+    },
+    {
+     "id": "Y5",
+     "text": "public/app/plugins/datasource/loki/shardQuerySplitting.test.ts:112 - `expect(datasource.applyTemplateVariables).toHaveBeenCalledTimes(5)` encodes the redundant repeated interpolation (items 1 and 2) as expected behaviour. It is brittle, since it depends on the number of shard groups, and it would hide a fix that interpolates once. The mocks at lines 56-59 and ~173 also mutate and return the input query in place, which the real implementation does not do (it returns a copy). They mask aliasing differences, and repeated calls on the same object only succeed because the first replacement is idempotent."
+    },
+    {
+     "id": "Y6",
+     "text": "public/app/plugins/datasource/loki/querySplitting.test.ts:75 and shardQuerySplitting.test.ts:84 - The new \"Interpolates queries before execution\" tests mock `replace` with a plain string replacement and never set `request.filters`. They do not cover the case that actually breaks, which is ad hoc filters being applied several times, and they do not check that interpolation happens only once. The shard test also hard-codes an unusual output (`__stream_shard__=~\"20|10\"` and `| drop __stream_shard__` before the `[5m]`), so it depends on the shard ordering and selector-rewrite internals as well as on interpolation."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "The new applyTemplateVariables call in runSplitQuery (line 298) causes ad-hoc filters to be duplicated on every split query, because DataSourceWithBackend.query() also calls applyTemplateVariables downstream, and addAdHocFilters unconditionally appends filter clauses without deduplication"
+    },
+    {
+     "id": "Z2",
+     "text": "For shard-split queries, applyTemplateVariables is called three times (runShardSplitQuery + runSplitQuery + DataSourceWithBackend.query), tripling the ad-hoc filters"
+    },
+    {
+     "id": "Z3",
+     "text": "The fix should remove the applyTemplateVariables call from runSplitQuery and runShardSplitQuery, relying solely on the existing call in DataSourceWithBackend.query()"
+    },
+    {
+     "id": "Z4",
+     "text": "Tests don't catch this bug because they mock datasource.runQuery so super.query() and its applyTemplateVariables call never execute, and the mock applyTemplateVariables does an idempotent string replace that hides the duplication"
+    }
+   ]
+  }
+ }
+]

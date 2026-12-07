@@ -1,0 +1,402 @@
+[
+ {
+  "pr": 20,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g20_0",
+      "finding": "W2",
+      "why": "unreachable else branches, auth always non-null"
+     }
+    ],
+    "matched_findings": [
+     "W2"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g20_0",
+      "finding": "X2",
+      "why": "dead branches in getBaseConditions"
+     },
+     {
+      "golden": "g20_1",
+      "finding": "X4",
+      "why": "teamsFromOrg.length>0 guard drops org members"
+     }
+    ],
+    "matched_findings": [
+     "X2",
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g20_0",
+      "finding": "Y1",
+      "why": "dead branches, auth always truthy"
+     }
+    ],
+    "matched_findings": [
+     "Y1"
+    ]
+   },
+   "Z": {
+    "matches": [],
+    "matched_findings": []
+   }
+  }
+ },
+ {
+  "pr": 21,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g21_0",
+      "finding": "W4",
+      "why": "guest not lowercased before blacklist includes"
+     },
+     {
+      "golden": "g21_1",
+      "finding": "W1",
+      "why": "&& should be ||"
+     },
+     {
+      "golden": "g21_2",
+      "finding": "W6",
+      "why": "raw guests passed, includes misclassifies attendees"
+     },
+     {
+      "golden": "g21_3",
+      "finding": "W5",
+      "why": "no server-side dedupe of input guests"
+     },
+     {
+      "golden": "g21_4",
+      "finding": "W12",
+      "why": "initial state [\"\"] fails email validation"
+     }
+    ],
+    "matched_findings": [
+     "W1",
+     "W4",
+     "W5",
+     "W6",
+     "W12"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g21_0",
+      "finding": "X3",
+      "why": "blacklist bypass via uppercase"
+     },
+     {
+      "golden": "g21_1",
+      "finding": "X1",
+      "why": "&& should be ||"
+     },
+     {
+      "golden": "g21_2",
+      "finding": "X5",
+      "why": "raw guests passed to sendAddGuestsEmails"
+     },
+     {
+      "golden": "g21_3",
+      "finding": "X4",
+      "why": "duplicates in input create duplicate rows"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X3",
+     "X4",
+     "X5"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g21_1",
+      "finding": "Y1",
+      "why": "&& should be ||"
+     },
+     {
+      "golden": "g21_5",
+      "finding": "Y2",
+      "why": "disableStandardEmails not checked"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y2"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g21_0",
+      "finding": "Z3",
+      "why": "blacklist case bypass (part a)"
+     },
+     {
+      "golden": "g21_1",
+      "finding": "Z1",
+      "why": "&& should be ||"
+     },
+     {
+      "golden": "g21_2",
+      "finding": "Z2",
+      "why": "raw guests passed, includes picks wrong email"
+     },
+     {
+      "golden": "g21_3",
+      "finding": "Z3",
+      "why": "input duplicates inserted (part c)"
+     },
+     {
+      "golden": "g21_4",
+      "finding": "Z12",
+      "why": "initial state [\"\"] breaks empty-state handling"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z2",
+     "Z3",
+     "Z12"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 22,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g22_0",
+      "finding": "W5",
+      "why": "open() on unvalidated feed_polling_url"
+     },
+     {
+      "golden": "g22_1",
+      "finding": "W11",
+      "why": "indexOf substring origin check"
+     },
+     {
+      "golden": "g22_3",
+      "finding": "W4",
+      "why": "ALLOWALL served with referer check bypassed"
+     },
+     {
+      "golden": "g22_4",
+      "finding": "W2",
+      "why": "unescaped url in import HTML (XSS)"
+     },
+     {
+      "golden": "g22_5",
+      "finding": "W9",
+      "why": "end if typo"
+     },
+     {
+      "golden": "g22_6",
+      "finding": "W6",
+      "why": "i.content nil -> scrub NoMethodError"
+     }
+    ],
+    "matched_findings": [
+     "W2",
+     "W4",
+     "W5",
+     "W6",
+     "W9",
+     "W11"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g22_0",
+      "finding": "X7",
+      "why": "open() on unvalidated feed_polling_url"
+     },
+     {
+      "golden": "g22_1",
+      "finding": "X21",
+      "why": "indexOf substring origin check"
+     },
+     {
+      "golden": "g22_4",
+      "finding": "X1",
+      "why": "unescaped url in import HTML (XSS)"
+     },
+     {
+      "golden": "g22_5",
+      "finding": "X12",
+      "why": "end if stray if"
+     },
+     {
+      "golden": "g22_6",
+      "finding": "X6",
+      "why": "nil content, fall back to description"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X6",
+     "X7",
+     "X12",
+     "X21"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g22_1",
+      "finding": "Y4",
+      "why": "indexOf substring origin check"
+     },
+     {
+      "golden": "g22_4",
+      "finding": "Y1",
+      "why": "unescaped url XSS"
+     },
+     {
+      "golden": "g22_5",
+      "finding": "Y2",
+      "why": "end if syntax error"
+     },
+     {
+      "golden": "g22_6",
+      "finding": "Y3",
+      "why": "i.content nil, fall back to description"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y2",
+     "Y3",
+     "Y4"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g22_1",
+      "finding": "Z12",
+      "why": "indexOf substring origin check"
+     },
+     {
+      "golden": "g22_4",
+      "finding": "Z1",
+      "why": "unescaped url stored XSS"
+     },
+     {
+      "golden": "g22_5",
+      "finding": "Z13",
+      "why": "end if dangling modifier"
+     },
+     {
+      "golden": "g22_6",
+      "finding": "Z7",
+      "why": "i.content nil for RSS 2.0"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z7",
+     "Z12",
+     "Z13"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 23,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g23_0",
+      "finding": "W5",
+      "why": "race conditions in locale loading"
+     }
+    ],
+    "matched_findings": [
+     "W5"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g23_0",
+      "finding": "X4",
+      "why": "@loaded_locales check-then-load outside mutex"
+     }
+    ],
+    "matched_findings": [
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g23_0",
+      "finding": "Z6",
+      "why": "@loaded_locales accessed outside LOAD_MUTEX"
+     }
+    ],
+    "matched_findings": [
+     "Z6"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 24,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g24_0",
+      "finding": "W3",
+      "why": "tests never set request.filters"
+     }
+    ],
+    "matched_findings": [
+     "W3"
+    ]
+   },
+   "X": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g24_0",
+      "finding": "Y6",
+      "why": "tests never set request.filters"
+     }
+    ],
+    "matched_findings": [
+     "Y6"
+    ]
+   },
+   "Z": {
+    "matches": [],
+    "matched_findings": []
+   }
+  }
+ }
+]

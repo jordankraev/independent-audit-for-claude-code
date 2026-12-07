@@ -1,0 +1,551 @@
+[
+ {
+  "pr": 44,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g44_1",
+      "finding": "W4",
+      "why": "-ms-align-items invalid"
+     },
+     {
+      "golden": "g44_2",
+      "finding": "W5",
+      "why": "ordinal-group 1-based vs 0"
+     }
+    ],
+    "matched_findings": [
+     "W4",
+     "W5"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g44_1",
+      "finding": "X3",
+      "why": "-ms-align-items does not exist"
+     }
+    ],
+    "matched_findings": [
+     "X3"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g44_0",
+      "finding": "Y8",
+      "why": "float:left left inside flex container"
+     },
+     {
+      "golden": "g44_1",
+      "finding": "Y4",
+      "why": "-ms-align-items not real"
+     }
+    ],
+    "matched_findings": [
+     "Y4",
+     "Y8"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g44_0",
+      "finding": "Z2",
+      "why": "float:left dead in flex layout"
+     },
+     {
+      "golden": "g44_1",
+      "finding": "Z7",
+      "why": "-ms-align-items not real"
+     },
+     {
+      "golden": "g44_2",
+      "finding": "Z6",
+      "why": "box-ordinal-group 1-based vs order 0 mismatch"
+     }
+    ],
+    "matched_findings": [
+     "Z2",
+     "Z6",
+     "Z7"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 46,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g46_0",
+      "finding": "W2",
+      "why": "empty data skips @updatedAt"
+     },
+     {
+      "golden": "g46_1",
+      "finding": "W11",
+      "why": "sed -i '' BSD-only"
+     },
+     {
+      "golden": "g46_2",
+      "finding": "W6",
+      "why": "plain Error -> 500 not TRPCError"
+     },
+     {
+      "golden": "g46_3",
+      "finding": "W7",
+      "why": "hardcoded en-US locale"
+     }
+    ],
+    "matched_findings": [
+     "W2",
+     "W6",
+     "W7",
+     "W11"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g46_0",
+      "finding": "X1",
+      "why": "empty data skips @updatedAt"
+     },
+     {
+      "golden": "g46_1",
+      "finding": "X8",
+      "why": "sed -i '' BSD-only"
+     },
+     {
+      "golden": "g46_2",
+      "finding": "X3",
+      "why": "plain Error -> 500"
+     },
+     {
+      "golden": "g46_3",
+      "finding": "X5",
+      "why": "hardcoded en-US locale"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X3",
+     "X5",
+     "X8"
+    ]
+   },
+   "Y": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g46_0",
+      "finding": "Z10",
+      "why": "empty data no-op for @updatedAt"
+     },
+     {
+      "golden": "g46_1",
+      "finding": "Z3",
+      "why": "sed -i '' BSD-only"
+     },
+     {
+      "golden": "g46_2",
+      "finding": "Z11",
+      "why": "plain Error -> 500"
+     },
+     {
+      "golden": "g46_3",
+      "finding": "Z2",
+      "why": "hardcoded en-US locale"
+     }
+    ],
+    "matched_findings": [
+     "Z2",
+     "Z3",
+     "Z10",
+     "Z11"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 47,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g47_0",
+      "finding": "W4",
+      "why": "placeholder 'refresh_token' string"
+     },
+     {
+      "golden": "g47_1",
+      "finding": "W3",
+      "why": "computed keys invalid"
+     },
+     {
+      "golden": "g47_2",
+      "finding": "W1",
+      "why": "SafeParse wrapper stored as key"
+     },
+     {
+      "golden": "g47_3",
+      "finding": "W7",
+      "why": "sync returns Response, callers mismatch"
+     },
+     {
+      "golden": "g47_4",
+      "finding": "W2",
+      "why": "Response has no .data"
+     },
+     {
+      "golden": "g47_5",
+      "finding": "W9",
+      "why": "credentialId passed as userId"
+     },
+     {
+      "golden": "g47_6",
+      "finding": "W15",
+      "why": "statusText instead of ok"
+     },
+     {
+      "golden": "g47_7",
+      "finding": "W16",
+      "why": "jsforce uses stale token"
+     },
+     {
+      "golden": "g47_8",
+      "finding": "W19",
+      "why": "schema.parse throws -> 500"
+     }
+    ],
+    "matched_findings": [
+     "W1",
+     "W2",
+     "W3",
+     "W4",
+     "W7",
+     "W9",
+     "W15",
+     "W16",
+     "W19"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g47_0",
+      "finding": "X6",
+      "why": "placeholder 'refresh_token' string"
+     },
+     {
+      "golden": "g47_1",
+      "finding": "X5",
+      "why": "computed keys invalid"
+     },
+     {
+      "golden": "g47_2",
+      "finding": "X1",
+      "why": "SafeParse wrapper stored"
+     },
+     {
+      "golden": "g47_3",
+      "finding": "X4",
+      "why": "sync Response vs caller shapes"
+     },
+     {
+      "golden": "g47_4",
+      "finding": "X4",
+      "why": "Google res.data undefined"
+     },
+     {
+      "golden": "g47_5",
+      "finding": "X10",
+      "why": "credentialId as userId"
+     },
+     {
+      "golden": "g47_6",
+      "finding": "X21",
+      "why": "statusText check"
+     },
+     {
+      "golden": "g47_7",
+      "finding": "X20",
+      "why": "connection built with old token"
+     },
+     {
+      "golden": "g47_8",
+      "finding": "X19",
+      "why": "parse throws -> 500"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X4",
+     "X5",
+     "X6",
+     "X10",
+     "X19",
+     "X20",
+     "X21"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g47_0",
+      "finding": "Y4",
+      "why": "placeholder refresh_token"
+     },
+     {
+      "golden": "g47_1",
+      "finding": "Y3",
+      "why": "computed keys"
+     },
+     {
+      "golden": "g47_5",
+      "finding": "Y1",
+      "why": "credentialId instead of userId"
+     },
+     {
+      "golden": "g47_7",
+      "finding": "Y2",
+      "why": "stale jsforce connection"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y2",
+     "Y3",
+     "Y4"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g47_0",
+      "finding": "Z4",
+      "why": "placeholder refresh_token"
+     },
+     {
+      "golden": "g47_1",
+      "finding": "Z3",
+      "why": "computed keys"
+     },
+     {
+      "golden": "g47_2",
+      "finding": "Z1",
+      "why": "SafeParse wrapper stored"
+     },
+     {
+      "golden": "g47_3",
+      "finding": "Z6",
+      "why": "sync Response vs caller shapes"
+     },
+     {
+      "golden": "g47_4",
+      "finding": "Z2",
+      "why": "Response has no .data"
+     },
+     {
+      "golden": "g47_5",
+      "finding": "Z7",
+      "why": "credentialId as userId"
+     },
+     {
+      "golden": "g47_6",
+      "finding": "Z11",
+      "why": "non-OK statusText throws"
+     },
+     {
+      "golden": "g47_7",
+      "finding": "Z11",
+      "why": "stale token for Connection"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z2",
+     "Z3",
+     "Z4",
+     "Z6",
+     "Z7",
+     "Z11"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 48,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g48_1",
+      "finding": "W2",
+      "why": "immediateDelete leaves DB record"
+     }
+    ],
+    "matched_findings": [
+     "W2"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g48_0",
+      "finding": "X3",
+      "why": "delete reminder calls not awaited"
+     }
+    ],
+    "matched_findings": [
+     "X3"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g48_0",
+      "finding": "Y9",
+      "why": "un-awaited delete reminder calls"
+     },
+     {
+      "golden": "g48_1",
+      "finding": "Y8",
+      "why": "immediateDelete leaves row"
+     }
+    ],
+    "matched_findings": [
+     "Y8",
+     "Y9"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g48_0",
+      "finding": "Z4",
+      "why": "fire-and-forget delete reminder calls"
+     },
+     {
+      "golden": "g48_1",
+      "finding": "Z3",
+      "why": "immediateDelete leaves row"
+     }
+    ],
+    "matched_findings": [
+     "Z3",
+     "Z4"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 49,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g49_0",
+      "finding": "W11",
+      "why": "BackupCode exports TwoFactor"
+     },
+     {
+      "golden": "g49_2",
+      "finding": "W8",
+      "why": "case-sensitive matching"
+     },
+     {
+      "golden": "g49_3",
+      "finding": "W2",
+      "why": "non-atomic, concurrent reuse"
+     }
+    ],
+    "matched_findings": [
+     "W2",
+     "W8",
+     "W11"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g49_0",
+      "finding": "X10",
+      "why": "component named TwoFactor"
+     },
+     {
+      "golden": "g49_1",
+      "finding": "X11",
+      "why": "disable log says backup code login"
+     },
+     {
+      "golden": "g49_2",
+      "finding": "X5",
+      "why": "no lowercasing, case-sensitive"
+     },
+     {
+      "golden": "g49_3",
+      "finding": "X2",
+      "why": "race allows reuse"
+     }
+    ],
+    "matched_findings": [
+     "X2",
+     "X5",
+     "X10",
+     "X11"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g49_0",
+      "finding": "Y9",
+      "why": "exported as TwoFactor"
+     },
+     {
+      "golden": "g49_2",
+      "finding": "Y3",
+      "why": "case-sensitive comparison"
+     },
+     {
+      "golden": "g49_3",
+      "finding": "Y2",
+      "why": "concurrent reuse"
+     },
+     {
+      "golden": "g49_4",
+      "finding": "Y6",
+      "why": "object URL never revoked"
+     }
+    ],
+    "matched_findings": [
+     "Y2",
+     "Y3",
+     "Y6",
+     "Y9"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g49_0",
+      "finding": "Z5",
+      "why": "exports TwoFactor"
+     }
+    ],
+    "matched_findings": [
+     "Z5"
+    ]
+   }
+  }
+ }
+]

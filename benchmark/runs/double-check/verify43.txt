@@ -1,0 +1,7 @@
+VERIFY
+- F1: CONFIRMED MATTERS — desktop/topic-post.scss:291 is dark-light-choose(scale-color($primary, 70%), scale-color($secondary, 30%)); dark-light-choose (common/foundation/variables.scss:46) returns the first arg on light themes, so the bold reply-to username goes from 30% to 70% lightness (faint) on the default theme; base was 30%.
+- F2: CONFIRMED MATTERS — mobile/modal.scss:102 uses 30% (light) / 70% (dark) while base was 70% and desktop/modal.scss:94 uses 70%/30%; on light themes the mobile character-count hint becomes dark instead of faint.
+- F3: CONFIRMED MATTERS — mobile/topic-post.scss:182 h3 is 50%/50% where base was scale-color($primary, 20%); light-theme heading visibly lightens to mid-grey, unlike desktop/topic-post.scss:321 (20%/80%).
+- F4: CONFIRMED MATTERS — desktop/user.scss:522 .name changed from 30% to 50%/50%, identical to .title at :527 (50%/50%), so on the default light theme member names lighten and match the title line.
+- F5: CONFIRMED MATTERS — mobile/user.scss:497 .name changed from 30% to 50%/50%, same as .title at :503; same light-theme regression on mobile.
+- F6: CONFIRMED MINOR — common/base/_topic-list.scss:115 still has bare scale-color($primary, $lightness: 50%) (the only one left besides a comment at discourse.scss:73); unchanged from base, so nothing regresses, but on dark themes the category post-count badge stays near-white instead of the muted grey the rest of the file now uses.

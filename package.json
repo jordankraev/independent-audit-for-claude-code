@@ -1,0 +1,13 @@
+{
+  "name": "independent-audit-for-claude-code",
+  "private": true,
+  "description": "Independent Audit for Claude Code (/audit) - sources, build and tests",
+  "scripts": {
+    "lint": "bash tests/lint.sh",
+    "test": "bash tests/run.sh",
+    "build": "python3 build.py --check"
+  },
+  "version": "1.7.0",
+  "license": "MIT",
+  "author": "Jordan Kraev (https://jordankraev.com)"
+}

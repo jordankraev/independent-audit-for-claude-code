@@ -1,0 +1,303 @@
+[
+ {
+  "pr": 25,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g25_0",
+      "finding": "W2",
+      "why": "always returns false in both branches"
+     }
+    ],
+    "matched_findings": [
+     "W2"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g25_0",
+      "finding": "X1",
+      "why": "enableSqlExpressions always false"
+     },
+     {
+      "golden": "g25_1",
+      "finding": "X4",
+      "why": "DB methods are not-implemented stubs"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X2",
+     "X4",
+     "X5",
+     "X7"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g25_0",
+      "finding": "Y1",
+      "why": "returns false on every path"
+     },
+     {
+      "golden": "g25_1",
+      "finding": "Y2",
+      "why": "every DB method is a stub"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y2",
+     "Y4",
+     "Y8"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g25_0",
+      "finding": "Z1",
+      "why": "always returns false"
+     },
+     {
+      "golden": "g25_1",
+      "finding": "Z3",
+      "why": "TablesList/RunCommands/QueryFramesInto stubs"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z2",
+     "Z3",
+     "Z4"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 26,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g26_1",
+      "finding": "W1",
+      "why": "exit code swap with no compat note/upgrade guide"
+     }
+    ],
+    "matched_findings": [
+     "W1"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g26_1",
+      "finding": "X4",
+      "why": "exit code change lacks upgrade/migration note"
+     }
+    ],
+    "matched_findings": [
+     "X4"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g26_1",
+      "finding": "Y1",
+      "why": "breaking exit code change for existing scripts"
+     }
+    ],
+    "matched_findings": [
+     "Y1"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g26_1",
+      "finding": "Z1",
+      "why": "incompatible exit code change; needs release notes"
+     }
+    ],
+    "matched_findings": [
+     "Z1"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 27,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g27_0",
+      "finding": "W4",
+      "why": "Optional.get() unchecked -> NoSuchElementException"
+     },
+     {
+      "golden": "g27_1",
+      "finding": "W7",
+      "why": "createFromValues drops stored id, null id breaks delete"
+     }
+    ],
+    "matched_findings": [
+     "W3",
+     "W4",
+     "W7"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g27_1",
+      "finding": "X9",
+      "why": "returned model has no id; copy id from myUser.recoveryCodes"
+     }
+    ],
+    "matched_findings": [
+     "X2",
+     "X9"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g27_1",
+      "finding": "Y4",
+      "why": "createFromValues sets no id, undeletable"
+     }
+    ],
+    "matched_findings": [
+     "Y4"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g27_1",
+      "finding": "Z5",
+      "why": "createFromValues sets no id; id thrown away"
+     }
+    ],
+    "matched_findings": [
+     "Z2",
+     "Z5"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 28,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g28_2",
+      "finding": "W1",
+      "why": "KeyError on metadata sender login"
+     }
+    ],
+    "matched_findings": [
+     "W1"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g28_1",
+      "finding": "X2",
+      "why": "state is static pipeline.signature"
+     },
+     {
+      "golden": "g28_2",
+      "finding": "X1",
+      "why": "KeyError when sender missing"
+     }
+    ],
+    "matched_findings": [
+     "X1",
+     "X2"
+    ]
+   },
+   "Y": {
+    "matches": [
+     {
+      "golden": "g28_1",
+      "finding": "Y2",
+      "why": "state is constant pipeline.signature"
+     },
+     {
+      "golden": "g28_2",
+      "finding": "Y1",
+      "why": "sender key missing -> KeyError"
+     }
+    ],
+    "matched_findings": [
+     "Y1",
+     "Y2"
+    ]
+   },
+   "Z": {
+    "matches": [
+     {
+      "golden": "g28_1",
+      "finding": "Z1",
+      "why": "state is predictable pipeline.signature"
+     },
+     {
+      "golden": "g28_2",
+      "finding": "Z3",
+      "why": "sender read without existence check"
+     }
+    ],
+    "matched_findings": [
+     "Z1",
+     "Z3"
+    ]
+   }
+  }
+ },
+ {
+  "pr": 29,
+  "lists": {
+   "W": {
+    "matches": [
+     {
+      "golden": "g29_1",
+      "finding": "W6",
+      "why": "error_handling test docstring contradicts assertions"
+     }
+    ],
+    "matched_findings": [
+     "W6"
+    ]
+   },
+   "X": {
+    "matches": [
+     {
+      "golden": "g29_1",
+      "finding": "X12",
+      "why": "docstring says commits not blocked but asserts none"
+     }
+    ],
+    "matched_findings": [
+     "X12"
+    ]
+   },
+   "Y": {
+    "matches": [],
+    "matched_findings": []
+   },
+   "Z": {
+    "matches": [],
+    "matched_findings": []
+   }
+  }
+ }
+]

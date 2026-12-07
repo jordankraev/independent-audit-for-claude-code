@@ -1,0 +1,30 @@
+MODE: STEP
+GOAL: FEATURE: per-topic unsubscribe option in emails (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr45 (git repo, checked out at SNAPSHOT)
+BASE: 56abd247e1829cb6de82dfcc8ce04deb5f0d1e91
+SNAPSHOT: 6669a2d94d76eea3b99b8c476d12b1eb66726b07
+SIZE: MEDIUM (225 lines, 18 files)
+DIFF: git -C <bench>/repos/pr45 diff 56abd247e1829cb6de82dfcc8ce04deb5f0d1e91 6669a2d94d76eea3b99b8c476d12b1eb66726b07 -- <file>
+FILES:
+M	app/assets/javascripts/discourse/components/dropdown-button.js.es6
+A	app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6
+M	app/assets/javascripts/discourse/routes/app-route-map.js.es6
+M	app/assets/javascripts/discourse/routes/topic-from-params.js.es6
+A	app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6
+A	app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs
+A	app/assets/javascripts/discourse/views/topic-unsubscribe.js.es6
+M	app/assets/stylesheets/common/base/topic.scss
+M	app/controllers/topics_controller.rb
+M	app/mailers/user_notifications.rb
+M	app/models/topic.rb
+M	app/models/topic_user.rb
+M	app/views/email/notification.html.erb
+M	config/locales/client.en.yml
+M	config/locales/server.en.yml
+M	config/routes.rb
+M	lib/email/message_builder.rb
+M	spec/components/email/message_builder_spec.rb
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

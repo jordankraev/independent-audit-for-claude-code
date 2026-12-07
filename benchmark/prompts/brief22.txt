@@ -1,0 +1,40 @@
+MODE: STEP
+GOAL: Enhance embed URL handling and validation system (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <home>/bench/repos/pr22 (git repo, checked out at SNAPSHOT)
+BASE: 62db063e1e1abe691313ab42682a68f796d63769
+SNAPSHOT: 8e93e59aadc43a6a2e917c4890cabb3d1e39c070
+SIZE: MEDIUM (666 lines, 28 files)
+DIFF: git -C <home>/bench/repos/pr22 diff 62db063e1e1abe691313ab42682a68f796d63769 8e93e59aadc43a6a2e917c4890cabb3d1e39c070 -- <file>
+FILES:
+M	Gemfile
+M	Gemfile_rails4.lock
+A	app/assets/javascripts/embed.js
+A	app/assets/stylesheets/embed.css.scss
+A	app/controllers/embed_controller.rb
+A	app/jobs/regular/retrieve_topic.rb
+A	app/jobs/scheduled/poll_feed.rb
+M	app/models/post.rb
+A	app/models/topic_embed.rb
+A	app/views/embed/best.html.erb
+A	app/views/embed/loading.html.erb
+A	app/views/layouts/embed.html.erb
+M	config/locales/client.en.yml
+M	config/locales/server.en.yml
+M	config/routes.rb
+M	config/site_settings.yml
+M	db/migrate/20131210181901_migrate_word_counts.rb
+A	db/migrate/20131217174004_create_topic_embeds.rb
+A	db/migrate/20131219203905_add_cook_method_to_posts.rb
+M	db/migrate/20131223171005_create_top_topics.rb
+M	lib/post_creator.rb
+M	lib/post_revisor.rb
+M	lib/tasks/disqus.thor
+A	lib/topic_retriever.rb
+A	spec/components/topic_retriever_spec.rb
+A	spec/controllers/embed_controller_spec.rb
+A	spec/jobs/poll_feed_spec.rb
+A	spec/models/topic_embed_spec.rb
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

@@ -1,0 +1,16 @@
+VERDICT: PASS_WITH_NOTES
+GOAL MET: partly — controller requests get the user locale -> site default -> :en chain with each locale loaded. Outside controllers (jobs, with_locale blocks) the fallback locales are never loaded, so the fallback does not work there.
+
+FIX
+1. [broken-flow] lib/freedom_patches/translate_accelerator.rb:62 (called only from app/controllers/application_controller.rb:159) — the fallback locales are loaded only in ApplicationController#set_locale. `I18n.translate` still loads only `config.locale` (line 68), and `load_translations` is overridden to load nothing by itself (lines 25-29). Scenario: the site default locale is `de`. A Sidekiq job (app/jobs/base.rb:151 sets `I18n.locale = SiteSetting.default_locale`), `I18n.with_locale(user.effective_locale)` in app/services/post_alerter.rb:138, or `I18n.with_locale` in lib/post_destroyer.rb:102 asks for a key that `de` lacks. The chain is [:de, :de, :en] and `:en` was never loaded, so the lookup returns "translation missing" instead of the English text. The same applies to a user's locale when the site default is not loaded. Fix: have `translate` (or the fallback chain) call `ensure_loaded!` for every locale in `I18n.fallbacks[locale]`, not only in the controller.
+2. [other] lib/freedom_patches/translate_accelerator.rb:70 together with config/initializers/i18n.rb:17 — the translation cache key is `"#{key}#{config.locale}#{config.backend.object_id}"`. The result now also depends on `SiteSetting.default_locale`, which is per site in multisite (RailsMultisite is used) and can be changed by an admin. Scenario: site A (default `de`) translates a key that `es` lacks and the cache stores the German text under that key. Site B (default `fr`) in the same process, or site A after the admin switches to `fr`, then gets the cached German text. Nothing calls `I18n.reload!` on a setting change, so the entry stays until restart. Fix: include the default locale in the cache key, or clear the cache when `default_locale` changes.
+3. [other] config/initializers/i18n.rb:9 (with the removal of `config.i18n.fallbacks` from production.rb, profile.rb and the cloud66 production.rb) — fallbacks are now on in every environment, including development and test, where they were previously production and profile only. Scenario: a missing key in a locale used to show "translation missing" in dev/test. It now silently resolves to English, so missing-translation bugs in dev and in specs are hidden and any spec that asserts the missing-translation behaviour changes. Not in GOAL as written. Report-only; accept if intended.
+
+NITS
+1. config/initializers/i18n.rb:3-4 — `I18n::Backend::Simple.send(:include, ...)` and `I18n.backend.class.send(:include, ...)` assume `I18n.backend` is a `Simple` at load time. A plugin or other config that swaps the backend skips Fallbacks without warning.
+2. config/initializers/i18n.rb:16 — the TODO comment describes per-language fallback, but the code is not per-language. The comment is fine as a TODO, but `uniq.compact` runs on every uncached translate and allocates a new array each time.
+
+FIXED: —
+QUESTIONS: —
+NOT COVERED: —
+LIMITS: Free checks (tests, lint) were not run. Behaviour was judged by reading i18n 0.7.0 `Backend::Fallbacks` semantics (per Gemfile.lock) from memory, since gem sources were not read. Not verified by running the app.

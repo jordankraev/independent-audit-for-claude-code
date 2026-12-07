@@ -1,0 +1,26 @@
+MODE: STEP
+GOAL: Notification Rule Processing Engine (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr41 (git repo, checked out at SNAPSHOT)
+BASE: 15e1aa88551d925a80796a966e52f2b7a178203b
+SNAPSHOT: 8df850371034b73dc4dd9908cc30fa09f12a1f97
+SIZE: MEDIUM (960 lines, 14 files)
+DIFF: git -C <bench>/repos/pr41 diff 15e1aa88551d925a80796a966e52f2b7a178203b 8df850371034b73dc4dd9908cc30fa09f12a1f97 -- <file>
+FILES:
+M	public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx
+M	public/app/features/alerting/unified/components/rules/RuleDetails.test.tsx
+M	public/app/features/alerting/unified/components/rules/RulesTable.test.tsx
+M	public/app/features/alerting/unified/hooks/useAbilities.ts
+M	public/app/features/alerting/unified/rule-list/FilterView.tsx
+M	public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx
+M	public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.tsx
+A	public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx
+D	public/app/features/alerting/unified/rule-list/GrafanaRuleLoader.tsx
+M	public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx
+M	public/app/features/alerting/unified/rule-list/hooks/prometheusGroupsGenerator.ts
+M	public/app/features/alerting/unified/utils/rules.ts
+M	public/app/types/unified-alerting-dto.ts
+M	public/locales/en-US/grafana.json
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

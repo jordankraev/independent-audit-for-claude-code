@@ -1,0 +1,20 @@
+MODE: STEP
+GOAL: Implement recovery key support for user storage providers (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <home>/bench/repos/pr27 (git repo, checked out at SNAPSHOT)
+BASE: 85737f52b59aa2e3403c9b8e48acf71ccc5bfae3
+SNAPSHOT: ce2dcc537b4b1f98a335e88cfe8e0b804483252a
+SIZE: MEDIUM (287 lines, 8 files)
+DIFF: git -C <home>/bench/repos/pr27 diff 85737f52b59aa2e3403c9b8e48acf71ccc5bfae3 ce2dcc537b4b1f98a335e88cfe8e0b804483252a -- <file>
+FILES:
+M	server-spi-private/src/main/java/org/keycloak/utils/CredentialHelper.java
+M	server-spi/src/main/java/org/keycloak/models/utils/RecoveryAuthnCodesUtils.java
+M	services/src/main/java/org/keycloak/authentication/authenticators/browser/RecoveryAuthnCodesFormAuthenticator.java
+M	services/src/main/java/org/keycloak/authentication/requiredactions/RecoveryAuthnCodesAction.java
+M	services/src/main/java/org/keycloak/forms/login/freemarker/model/RecoveryAuthnCodeInputLoginBean.java
+M	testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorage.java
+M	testsuite/integration-arquillian/servers/auth-server/services/testsuite-providers/src/main/java/org/keycloak/testsuite/federation/BackwardsCompatibilityUserStorageFactory.java
+M	testsuite/integration-arquillian/tests/base/src/test/java/org/keycloak/testsuite/federation/storage/BackwardsCompatibilityUserStorageTest.java
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

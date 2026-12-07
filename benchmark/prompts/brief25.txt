@@ -1,0 +1,19 @@
+MODE: STEP
+GOAL: Advanced SQL Analytics Framework (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <home>/bench/repos/pr25 (git repo, checked out at SNAPSHOT)
+BASE: cbe1e7d63f098e306058c0fbcab2f5c30602fa7d
+SNAPSHOT: f3317b329b4eb8fd96f99dd86525bc4a22d20248
+SIZE: SMALL (81 lines, 7 files)
+DIFF: git -C <home>/bench/repos/pr25 diff cbe1e7d63f098e306058c0fbcab2f5c30602fa7d f3317b329b4eb8fd96f99dd86525bc4a22d20248 -- <file>
+FILES:
+M	go.mod
+M	go.sum
+M	go.work.sum
+M	pkg/expr/reader.go
+A	pkg/expr/sql/db.go
+M	pkg/expr/sql/parser.go
+M	pkg/expr/sql_command.go
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

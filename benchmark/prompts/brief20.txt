@@ -1,0 +1,14 @@
+MODE: STEP
+GOAL: feat: convert InsightsBookingService to use Prisma.sql raw queries (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <home>/bench/repos/pr20 (git repo, checked out at SNAPSHOT)
+BASE: c9a47dd0cebd121ff73f24e1f8c1829579daf8e3
+SNAPSHOT: da09bc0808e7c6df1bc10e00d5acf764d94c7cc7
+SIZE: MEDIUM (345 lines, 2 files)
+DIFF: git -C <home>/bench/repos/pr20 diff c9a47dd0cebd121ff73f24e1f8c1829579daf8e3 da09bc0808e7c6df1bc10e00d5acf764d94c7cc7 -- <file>
+FILES:
+M	packages/lib/server/service/__tests__/insightsBooking.integration-test.ts
+M	packages/lib/server/service/insightsBooking.ts
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.

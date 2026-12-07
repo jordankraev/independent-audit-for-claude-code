@@ -1,0 +1,930 @@
+[
+ {
+  "pr": 40,
+  "title": "Database Performance Optimizations",
+  "golden": [
+   {
+    "id": "g40_0",
+    "comment": "The code uses Error log level for what appears to be debugging information. This will pollute error logs in production. Consider using Debug or Info level instead."
+   },
+   {
+    "id": "g40_1",
+    "comment": "The cleanup job ticker was changed from 10 minutes to 1 minute, which can lead to increased database load and contention due to more frequent execution of cleanup tasks. This change should be reviewed to ensure it aligns with performance expectations."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "The cleanup ticker interval was changed from 10 minutes to 1 minute (time.Minute * 1), causing all 8 cleanup jobs to run 10x more frequently - this appears to be a debugging/testing change accidentally included"
+    },
+    {
+     "id": "W2",
+     "text": "The 9-minute timeout on line 89 was designed for the 10-minute interval; with a 1-minute ticker, overlapping cleanup cycles are nearly guaranteed"
+    },
+    {
+     "id": "W3",
+     "text": "Six r.log.Error() calls (lines 534, 537, 554, 557, 576, 579) log routine cleanup operational info at ERROR level - these are debug statements that were not removed before submission"
+    },
+    {
+     "id": "W4",
+     "text": "The ERROR-level log statements dump potentially thousands of annotation IDs into the log stream and will trigger monitoring alerts"
+    },
+    {
+     "id": "W5",
+     "text": "The 'err' field is logged after the error has already been checked and returned, meaning err is guaranteed to be nil at those log points, showing misleading err=<nil> output"
+    },
+    {
+     "id": "W6",
+     "text": "deleteByIDs at line 608 checks r.cfg.AnnotationCleanupJobBatchSize > sqliteParameterLimit but should check len(ids) > sqliteParameterLimit instead - when batchSize is configured above 999, the last partial batch with fewer than 999 IDs will unnecessarily use string-interpolation instead of safer parameterized queries"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "pkg/services/cleanup/cleanup.go:77 - The cleanup ticker was changed from 10 minutes to 1 minute. This looks like a leftover debugging change and has nothing to do with the stated optimisation. Every cleanup job (temp files, expired dashboard versions, annotation cleanup and so on) now runs 10 times as often, which adds database load. Combined with the delete-in-batches loops it also raises the chance of overlapping with concurrent inserts, which is the deadlock this PR is trying to avoid."
+    },
+    {
+     "id": "X2",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:534 - Debug-style logging was left in at Error level. `r.log.Error(\"Annotations to clean by time\", ..., \"ids\", ids, \"cond\", cond, ...)` runs on every batch, even on success with err=nil. It dumps the full ID slice, which can be up to the batch size (thousands of IDs), plus the raw SQL condition. Routine cleanup floods the error logs with huge lines and can trigger error alerting. It should be removed or logged at Debug without the IDs."
+    },
+    {
+     "id": "X3",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:537 - Same problem for \"cleaned annotations by time\". A success is logged at Error level on every batch, with `err` included even when it is nil."
+    },
+    {
+     "id": "X4",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:554 - Same problem in the max-count branch: `log.Error(\"Annotations to clean by count\", ... \"ids\", ids ...)` on every batch."
+    },
+    {
+     "id": "X5",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:557 - Same problem for \"cleaned annotations by count\", logged at Error level on every batch."
+    },
+    {
+     "id": "X6",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:576 - Same problem in CleanOrphanedAnnotationTags. \"Tags to clean\" is logged at Error level with every ID on every batch."
+    },
+    {
+     "id": "X7",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:579 - Same problem for \"cleaned tags\", logged at Error level on every batch."
+    },
+    {
+     "id": "X8",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:608 - The placeholder limit is only handled for SQLite, and only for batch sizes above 999. The non-SQLite path builds `IN (?,?,...)` with len(ids) bind parameters. Postgres and MySQL cap bind parameters at 65535, so if AnnotationCleanupJobBatchSize is configured above that, every delete fails with an error and the cleanup job aborts. Previously the single-statement subquery had no such limit. The batch size should be clamped, or the IDs chunked inside deleteByIDs. The SQLite branch also keys off the configured batch size and not len(ids), and older SQLite builds with a 999 limit are covered only by this inline-ID workaround."
+    },
+    {
+     "id": "X9",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:529 - The old single-statement delete was atomic. Now the IDs are selected in one session and deleted in another, with no transaction. A concurrent deletion between the two steps makes `affected` smaller than the batch. If all selected rows were already deleted, affected is 0, and `untilDoneOrCancelled` stops early even though more rows remain. This leaves cleanup incomplete until the next cycle. The loop terminates on \"affected == 0\" instead of \"no IDs fetched\". The same applies at lines 549 and 571."
+    },
+    {
+     "id": "X10",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:536 - The results of deleteByIDs are bound to `x, y`, which are uninformative names that hurt readability. This is repeated at lines 556 and 578, and the callbacks are copy-pasted three times."
+    },
+    {
+     "id": "X11",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:584 - fetchIDs builds SQL by string concatenation of `condition` and `table`. Today the callers are internal, but annotationType and the cutoff are interpolated with Sprintf into raw SQL instead of using bind parameters. This is fragile and becomes an injection risk if any caller ever passes user-influenced data. The empty-condition check also runs after the SQL string is built and is a dead guard for current callers."
+    },
+    {
+     "id": "X12",
+     "text": "pkg/services/annotations/annotationsimpl/cleanup_test.go:269 - The test sets explicit `ID: int64(i + 1)` on annotations and uses InsertMulti. On Postgres, explicit IDs do not advance the sequence, so later inserts in the same DB (other tests that rely on autoincrement) can hit duplicate-key errors. Test data also now depends on the table being empty between subtests, which relies on the per-subtest Cleanup."
+    },
+    {
+     "id": "X13",
+     "text": "pkg/services/annotations/annotationsimpl/cleanup_test.go:99 - The new 40003-row test case with a 32767 batch size is only meaningful on SQLite. On other databases it inserts about 120k rows (annotations plus tags) and runs a very large cleanup. That will be slow, and with MySQL or Postgres a batch of 32767 bind parameters is accepted but exercises a different path than the one named in the test. The test name also states a SQLite-specific scenario but is not skipped on other DBs."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[leftover] pkg/services/annotations/annotationsimpl/xorm_store.go:531,535,553,557,574,577 \u2014 Six `r.log.Error(...)` calls run on every batch of every cleanup. Four of them log the full `ids` slice and the SQL `cond`. Two log `\"err\", err` where err is always nil, or the result of the delete (`x, y`). Scenario: on a normal, successful cleanup every batch writes error-level lines. With a batch size such as 32767, as in the new test, each line holds tens of thousands of IDs. This floods the logs and fires error-level alerts in production, even though nothing failed. Fix: remove them, or use `Debug` with only the count."
+    },
+    {
+     "id": "Y2",
+     "text": "[scope-creep] pkg/services/cleanup/cleanup.go:77 \u2014 The ticker changed from 10 minutes to 1 minute. This is unrelated to the annotation change, and `clean()` still uses a 9-minute timeout. Scenario: all cleanup jobs (tmp files, snapshots, dashboard versions, images, short URLs, query history and annotations) now run every minute instead of every 10. That adds load on the database, the opposite of \"performance optimization\". It looks like a debugging leftover. Fix: revert to `time.Minute * 10`."
+    },
+    {
+     "id": "Y3",
+     "text": "[input-validation] pkg/services/annotations/annotationsimpl/xorm_store.go:608-616 \u2014 Only SQLite is guarded against a large batch size. On every other database the IDs are bound as `?` placeholders. Scenario: if `cleanupjob_batchsize` is above the driver or database bind-parameter limit (65535 for Postgres and MySQL), `deleteByIDs` fails on every run, so cleanup never succeeds. The old single-statement query had no such limit. Fix: chunk the IDs, or cap the batch size."
+    },
+    {
+     "id": "Y4",
+     "text": "[error-handling] pkg/services/annotations/annotationsimpl/xorm_store.go:521-540 \u2014 If the max-age pass returns an error, the function returns before the max-count pass. That matches the old behaviour, so I did not count it as a regression. A context-cancel error from the max-age pass skips max-count and the tag cleanup, which is acceptable."
+    },
+    {
+     "id": "Y5",
+     "text": "xorm_store.go:535,557,577 \u2014 The result variables are named `x, y`, which is unclear. Also, `return x, y` on a delete error returns a possibly partial count together with the error. This is fine but opaque."
+    },
+    {
+     "id": "Y6",
+     "text": "xorm_store.go:588 \u2014 `fetchIDs` builds `sql` before the empty-condition check, so the string work happens first. Harmless."
+    },
+    {
+     "id": "Y7",
+     "text": "cleanup_test.go (createTestAnnotations) \u2014 Sets `ID: int64(i+1)` explicitly. On Postgres this does not advance the sequence, so later tests in the same database that insert without an ID can collide. Low risk because each subtest cleans up."
+    },
+    {
+     "id": "Y8",
+     "text": "cleanup_test.go \u2014 The test comment \"we create two records in annotation_tag\" is still accurate. The new 40003-row case is heavy for an integration test (about 120k inserts), so slow CI is possible."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "pkg/services/cleanup/cleanup.go:77 - The cleanup ticker was changed from `time.Minute * 10` to `time.Minute * 1`. This has nothing to do with the batching change and looks like a leftover from testing. Every cleanup job (annotations, temp files, expired sessions, and so on) now runs 10x as often in production, which adds database load and lock contention."
+    },
+    {
+     "id": "Z2",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:534 - Debug logging at Error level is left in the production path. The call is `r.log.Error(\"Annotations to clean by time\", ... \"ids\", ids, \"cond\", cond, \"err\", err)`. It runs on every batch, and on every cleanup run even when nothing is deleted. Each message dumps the full ID list (up to the batch size, 100 by default, or tens of thousands if configured) and the raw SQL condition. Normal operation floods the error log and can trigger error alerts. The \"err\" value logged here is always nil."
+    },
+    {
+     "id": "Z3",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:537 - Same problem. `r.log.Error(\"cleaned annotations by time\", ...)` logs a successful result at Error level on every batch."
+    },
+    {
+     "id": "Z4",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:554 - Same problem for the max-count path. `r.log.Error(\"Annotations to clean by count\", ... \"ids\", ids ...)` logs the full ID list at Error level."
+    },
+    {
+     "id": "Z5",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:557 - Same problem. `r.log.Error(\"cleaned annotations by count\", ...)` logs a success at Error level."
+    },
+    {
+     "id": "Z6",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:576 - Same problem in CleanOrphanedAnnotationTags. `r.log.Error(\"Tags to clean\", ... \"ids\", ids ...)` logs the full ID list at Error level."
+    },
+    {
+     "id": "Z7",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:579 - Same problem. `r.log.Error(\"cleaned tags\", ...)` logs a success at Error level."
+    },
+    {
+     "id": "Z8",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:608 - The workaround for the parameter limit only covers SQLite. If the batch size is above 999 on SQLite, the IDs are inlined as literals. On every other database the IDs are always passed as bind parameters (`?,?,...`). Postgres and MySQL cap a statement at 65535 bind parameters. A configured `cleanupjob_batchsize` above 65535 makes `deleteByIDs` fail, and the cleanup returns an error on every run. The old single-statement sub-select had no such limit. The code should inline the IDs (they are int64, so this is safe) or split the delete into chunks for all dialects. The check also uses the configured batch size rather than `len(ids)`, so it inlines more often than needed."
+    },
+    {
+     "id": "Z9",
+     "text": "pkg/services/annotations/annotationsimpl/xorm_store.go:663 - The `annotationTag` struct is added to non-test production code, but only the test file (`cleanup_test.go`) uses it. It also duplicates a locally scoped `annotationTag` type in `xorm_store_test.go:591`. It should live in a `_test.go` file. In production it is dead code."
+    },
+    {
+     "id": "Z10",
+     "text": "pkg/services/annotations/annotationsimpl/cleanup_test.go:238 - The test helper now sets explicit `ID: int64(i + 1)` and uses `InsertMulti`. On Postgres, explicit IDs do not advance the sequence. A later insert in the same test DB that relies on auto-increment (for example a later subtest or test using the shared DB) can hit duplicate-key errors. The tests that cover the 40k-row case and the Postgres and MySQL paths (including the new large-batch code path) only run as integration tests, so they are skipped under `-short`. Nothing in the diff tests `deleteByIDs` on its own for a non-SQLite dialect."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 41,
+  "title": "Notification Rule Processing Engine",
+  "golden": [
+   {
+    "id": "g41_0",
+    "comment": "The rendered GrafanaRuleListItem is missing the required key prop for React list items. This can cause rendering issues when the list order changes."
+   },
+   {
+    "id": "g41_1",
+    "comment": "RuleActionsButtons is invoked with only promRule, but SilenceGrafanaRuleDrawer inside RuleActionsButtons still depends on a Grafana Ruler rule being present, so for Grafana rules coming from list views the 'Silence notifications' menu entry (now driven by Grafana Prom abilities) will toggle showSilenceDrawer without ever rendering the drawer. This means clicking 'Silence notifications' for these rules has no visible effect, even when abilities indicate silencing is allowed."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157 - The `<GrafanaRuleListItem>` returned in the `case 'grafana'` branch of `rules.map` no longer has `key={key}`. The old `GrafanaRuleLoader` had it, and the sibling branches still pass it. Every Grafana row in the filtered list is now unkeyed. React warns, and when filters change or rows load incrementally it can reuse or mis-reorder row state."
+    },
+    {
+     "id": "W2",
+     "text": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:104-106 - The silence drawer renders only when `rulerRuleType.grafana.alertingRule(rule)` is true. In the list view `rule` (the ruler rule) is now always undefined, because the ruler requests were removed. So \"Silence notifications\" is shown in the menu (the prom-based ability allows it), but clicking it sets `showSilenceDrawer` and nothing opens. The user gets a dead menu item. `SilenceGrafanaRuleDrawer` still requires a `rulerRule`, and it was not adapted to the prom rule."
+    },
+    {
+     "id": "W3",
+     "text": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:165 - `canDelete && rulerRule` hides the Delete menu item whenever there is no ruler rule. In the list view there never is one, so Delete disappears for every Grafana rule even when `useGrafanaPromRuleAbilities` grants it. The new test asserts exactly 4 menu items, which locks in the regression. This is a feature loss, not a safe permission tightening. The `grafanaDeleteAbility` computation and the `identifier`-based `handleDelete` wiring are dead code on this path."
+    },
+    {
+     "id": "W4",
+     "text": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:123 - The Pause item is also gated on `rulerRuleType.grafana.rule(rulerRule)`. `canPause` is computed from the Grafana prom ability, but the item can never render in the list view. Pause/Resume is lost from the rule list. The `Restore` and `DeletePermanently` abilities added to the prom hook are unreachable for the same reason."
+    },
+    {
+     "id": "W5",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40 - The `returnTo` query param was dropped from the rule view link. The old code used `createRelativeUrl(..., { returnTo: createReturnTo() })`. After opening a rule from the list and closing or saving it, the user is no longer returned to the filtered list or its position. `DataSourceRuleListItem` still passes `returnTo`, so the two list item types now behave differently."
+    },
+    {
+     "id": "W6",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:244-245 - `useAllAlertRuleAbilities` (the deprecated CombinedRule path) used `isFederatedRuleGroup(rule.group)`. It now delegates to `useAllRulerRuleAbilities`, which hard-codes `isFederated = false`. The `CombinedRule` hook is still used by the legacy rule list and the rule viewer. Rules in federated Mimir/Cortex groups are no longer treated as immutable. Edit, Delete and Pause are therefore offered for rules the backend will reject, and the `// TODO` only covers part of it."
+    },
+    {
+     "id": "W7",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:289-334 - `useAllGrafanaPromRuleAbilities` treats Silence support as independent of folder loading. The existing `useCanSilence` returns `[false, false]` while the folder is loading or missing. The new version only checks `canSilenceInFolder && isAlertingRule`. The `useFolderPermissions`-based check can therefore resolve to a permissive value before the folder metadata has loaded, and the Silence item appears and then disappears or flickers. `silenceSupported` is also not gated on `isAlertingRule`, so recording rules report `[true, false]` instead of unsupported. That is inconsistent with the ruler hook and can show a disabled item."
+    },
+    {
+     "id": "W8",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:289 - There is a leftover review marker, `// duplicate`, on the `useIsGrafanaPromRuleEditable` call. The hook body (lines ~350-380) is a near copy of `useIsRuleEditable`'s Grafana branch, so the same permission logic now lives in two places and can drift. The JSDoc also calls it \"the next version of useAllRulerRuleAbilities\" and has the comment above it referring to the wrong hook."
+    },
+    {
+     "id": "W9",
+     "text": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:56-80 - Both `useRulerRuleAbilities(rulerRule, ...)` and `useGrafanaPromRuleAbilities(...)` now run on every menu render for every rule, and results are OR-ed together. In the list view `rulerRule` is undefined, but `useAllRulerRuleAbilities` still runs `useIsRuleEditable`, which calls `discoverDsFeatures` and `useFolder`, plus `useCanSilence` and `useGetGrafanaAlertingConfigurationStatusQuery`. The PR claims to remove the ruler dependency in the list. This is wasted work per row (~80 rows). The OR also means a permission granted by either source wins, with no consistency check between them."
+    },
+    {
+     "id": "W10",
+     "text": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:63-70 - Edit permission is `ruler || prom`. `getEditableIdentifier` returns `null` (the whole actions component renders nothing) when neither a ruler rule nor a Grafana prom rule is available. In `RequireAtLeastOne<{rule?, promRule?}>` a `promRule` that is a non-Grafana `Rule` satisfies the type but yields no identifier. The component then renders nothing silently, with only a `logWarning`, for data-source rules passed as `promRule` only."
+    },
+    {
+     "id": "W11",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.tsx:42-52 - The group loader dropped the separate ruler fetch. It now shows the \"Creating\" and \"Deleting\" operation states for no rules at all, and the `operation` prop on `GrafanaRuleListItem` (GrafanaRuleListItem.tsx:21,24,60) is declared but never passed by any caller. Newly saved rules no longer show a creating indicator and deleted rules linger until polling updates. The removed \"creating\" and \"deleting\" test cases were not replaced. `GrafanaRuleLoader`'s error handling for a failed group query (`RulerRuleLoadingError`) was removed, and `FilterView` no longer shows any per-rule error state."
+    },
+    {
+     "id": "W12",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:29-48 - The list item now reads `labels` and `annotations.summary` from the Prometheus rule. The old code read them from the ruler rule, which is the source of truth. Prometheus-state rules can lag behind the ruler definition, so freshly edited labels or summaries may show stale values. `isProvisioned` now depends on `provenance`, a field the PR adds to the `GrafanaPromRuleDTOBase` type as optional (`unified-alerting-dto.ts:135`). If the backend does not return it, provisioned rules are no longer marked as provisioned. That removes the provisioned lock, and since `isProvisionedPromRule` feeds the abilities, Edit and Delete would be offered for provisioned rules."
+    },
+    {
+     "id": "W13",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:309 - `MaybeSupported` is `loading ? NotSupported : AlwaysSupported`. The ruler-based hook gated on `isRulerAvailable`, so these abilities no longer reflect whether the ruler is reachable. Duplicate, Pause and Delete are offered even when the ruler API would fail. This is deliberate for Grafana rules, but it is a behaviour change that is not covered by any test."
+    },
+    {
+     "id": "W14",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx:96-210 (and RulesTable.test.tsx) - The tests that guarded the removed behaviour (ruler-only \"Creating\" rule, prom-only \"Deleting\" rule, `matchRules`) were deleted with no replacement. The new tests mock the abilities hooks so heavily (RulesTable.test.tsx uses `jest.mock('../../hooks/useAbilities')`) that they cannot catch the missing Delete, Pause and Silence behaviour from items 2-4. The menu test asserts `menuItems.length === 4`, which encodes the missing Delete and Pause items as expected. Several mock callbacks take an unused `rule` argument."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:165 - Delete is rendered only when `canDelete && rulerRule`. The new list view passes only `promRule` (the ruler requests were removed), so `rulerRule` is always undefined there. The new `useGrafanaPromRuleAbilities` delete check is therefore dead code. Users lose Delete in the Grafana rule list and filter view. The new test at GrafanaGroupLoader.test.tsx:207 asserts exactly 4 menu items even though delete permission is granted, so it locks in the regression."
+    },
+    {
+     "id": "X2",
+     "text": "public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:123 - Pause is rendered only when `rulerRuleType.grafana.rule(rulerRule)` is true, and `MenuItemPauseRule` needs `rulerRule`. With prom-only rules Pause never appears, although `canPause` is computed from the prom abilities. Pause/resume is lost in the new list."
+    },
+    {
+     "id": "X3",
+     "text": "public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:104 - The silence drawer is rendered only when `rulerRuleType.grafana.alertingRule(rule)`, and `rule` is undefined for prom-only rules. The \"Silence notifications\" item is shown (canSilence now comes from the prom ability), but clicking it sets `showSilenceDrawer` and nothing opens. This is a dead menu action."
+    },
+    {
+     "id": "X4",
+     "text": "public/app/features/alerting/unified/rule-list/FilterView.tsx:157 - The `<GrafanaRuleListItem>` returned from `rules.map` lost its `key={key}` (the old `GrafanaRuleLoader` had it). The destructured `key` is still used by the other branches. This causes React \"unique key\" warnings, and list items can be reused or remounted incorrectly (local state such as the dropdown and drawer) when the filtered results change."
+    },
+    {
+     "id": "X5",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:313 - When `useGrafanaPromRuleAbilities` / `useGrafanaPromRuleAbility` get `skipToken` (rule undefined, as for data-source/cloud rules), `useAllGrafanaPromRuleAbilities` still returns `Duplicate` as supported (`MaybeSupported` is `AlwaysSupported`, not loading). It is allowed whenever the user has the Grafana `AlertingRuleCreate` permission. AlertRuleMenu ORs the two results (`canDuplicate = ruler || grafana`), so cloud/Mimir rules get a Duplicate item whenever the user can create Grafana rules, even if they lack the data-source write permission. The same issue exists for Delete in principle. The skip case should return all abilities as unsupported."
+    },
+    {
+     "id": "X6",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:302 - `isAlertingRule = prometheusRuleType.grafana.alertingRule(rule)` replaces the old `rulerRuleType.grafana.rule(rule)` (\"is Grafana-managed rule\"). The comment says \"All GrafanaPromRuleDTO rules are Grafana-managed\", but the check excludes recording rules. Pause, Restore, DeletePermanently and ModifyExport are therefore unsupported for Grafana recording rules. Previously they were supported. Use `prometheusRuleType.grafana.rule(rule)` instead."
+    },
+    {
+     "id": "X7",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:244 - `useAllAlertRuleAbilities` now delegates to `useAllRulerRuleAbilities`, which hardcodes `isFederated = false`. The old code used `isFederatedRuleGroup(rule.group)`. `useIsRuleEditable` has no federated check either. The legacy list/details components (`RuleActionsButtons.tsx:57`, `RuleDetailsButtons`, etc.) now treat rules in federated Mimir/Cortex groups as editable and removable. This is a behaviour regression outside the new list."
+    },
+    {
+     "id": "X8",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:40 - The rule link dropped `{ returnTo }` (the old code used `createRelativeUrl(..., { returnTo: createReturnTo() })`). Navigating from the list to the rule view no longer carries a return URL, so the back/return navigation behaviour changes."
+    },
+    {
+     "id": "X9",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:289 - There is a stray leftover comment `// duplicate` on the `useIsGrafanaPromRuleEditable` line. `useIsGrafanaPromRuleEditable` also returns `loading: false` when `folderUid` is missing, which makes a rule with no folder look \"ready but not editable\"."
+    },
+    {
+     "id": "X10",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx (the removed tests) and rule-list/GrafanaGroupLoader.tsx:50 - The \"Creating\" (ruler-only) and \"Deleting\" (prom-only) operation states and the `matchRules` tests were deleted together with the feature. `GrafanaRuleListItem` still accepts an `operation` prop that nothing passes now. Rules that were just created or deleted no longer show their transitional state in the list. Also, the load error is now shown only when `!promResponse`, and the per-rule error UI (`RulerRuleLoadingError`) was removed."
+    },
+    {
+     "id": "X11",
+     "text": "public/app/features/alerting/unified/components/rules/RulesTable.test.tsx (mocks near line 20) - The new mocks (`useGrafanaPromRuleAbility`, `rule` parameters) are set up but several callbacks have unused `rule` params. The Grafana-rule cases mock `useGrafanaPromRuleAbilities` but not `useRulerRuleAbilities`. Tests pass only because the neutral defaults return `[false, false]`. Their coverage of the new prom-based path is weak, and they do not cover the Delete/Pause gating on `rulerRule` described in items 1 and 2."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "The 'Silence notifications' menu item is shown in the list view but clicking it does nothing because the SilenceGrafanaRuleDrawer in RuleActionsButtons.V2.tsx is guarded by rulerRuleType.grafana.alertingRule(rule) which is always false when rule (rulerRule) is undefined - the drawer guard needs to be updated to work with promRule when rulerRule is not available"
+    },
+    {
+     "id": "Y2",
+     "text": "Missing key prop on GrafanaRuleListItem in FilterView.tsx (line 157) - the key variable is destructured from ruleWithOrigin but was dropped when GrafanaRuleLoader was replaced with GrafanaRuleListItem, causing React reconciliation issues when the filtered list changes"
+    },
+    {
+     "id": "Y3",
+     "text": "The new GrafanaRuleListItem component omits the returnTo query parameter when building the view URL (line 40), unlike the deleted GrafanaRuleLoader and sibling DataSourceRuleListItem which both use createReturnTo() - this breaks back-navigation UX from the rule detail view back to the list"
+    },
+    {
+     "id": "Y4",
+     "text": "The refactored useAllAlertRuleAbilities now delegates to useAllRulerRuleAbilities which hardcodes isFederated = false instead of checking isFederatedRuleGroup(rule.group) - this means federated Mimir rule groups will no longer be correctly identified as immutable, potentially allowing edit/delete actions on rules that should be read-only"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "[broken-flow] public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:104 \u2014 The silence drawer renders only when `rulerRuleType.grafana.alertingRule(rule)` is true. The new `GrafanaRuleListItem.tsx` passes only `promRule`, so `rule` is always undefined there. Meanwhile `AlertRuleMenu` computes `canSilence` from the prom-rule abilities, so the \"Silence notifications\" item is shown. Scenario: a user with silence permission opens More on any Grafana rule in the list or filter view and clicks \"Silence notifications\". `setShowSilenceDrawer(true)` runs but nothing renders, so the action silently fails. The new test at GrafanaGroupLoader.test.tsx (\"should render correct menu actions...\") asserts the item exists but never clicks it. Fix: render the drawer from the prom rule (or fetch the ruler rule on demand), or hide the item when `rule` is absent."
+    },
+    {
+     "id": "Z2",
+     "text": "[missing-feature] public/app/features/alerting/unified/components/rule-viewer/AlertRuleMenu.tsx:123 and :165 \u2014 The Pause item requires `rulerRuleType.grafana.rule(rulerRule)`. The Delete item requires `canDelete && rulerRule`. In the Grafana list `rulerRule` is now never passed. Scenario: a user with edit/delete rights on a folder no longer sees Pause or Delete for Grafana rules in the list. Before this change those actions were available there. `useAllGrafanaPromRuleAbilities` still computes Pause, Restore, Delete and DeletePermanently, but nothing can use them. The new test pins the loss by expecting exactly 4 menu items, and the `ui.menuItems.delete` selector is defined but never used. Fix: build the pause and delete handlers from the prom rule and identifier, or state that removing these actions is intended."
+    },
+    {
+     "id": "Z3",
+     "text": "[auth-check] public/app/features/alerting/unified/hooks/useAbilities.ts:309,318 with AlertRuleMenu.tsx (the `canDuplicate` OR) \u2014 `useAllGrafanaPromRuleAbilities(undefined)` is what `skipToken` resolves to. It sets `MaybeSupported = AlwaysSupported` and returns Duplicate as `[true, <grafana create permission>]` even when `rule` is undefined. `AlertRuleMenu` ORs this into `canDuplicate`. Scenario: `DataSourceRuleLoader`, `DataSourceGroupLoader` and `RulesTable` pass a Mimir or Loki rule, which makes `prometheusRuleType.grafana.rule(promRule)` false, so `skipToken` is passed. A user holding only the Grafana rule-create permission now sees \"Duplicate\" on data-source rules. The ruler path reports it unsupported or not allowed, so it was hidden before. Fix: return NotSupported for every ability when `rule` is undefined, or do not OR the Grafana-prom result when the prom rule is not a Grafana one."
+    },
+    {
+     "id": "Z4",
+     "text": "[other] public/app/features/alerting/unified/hooks/useAbilities.ts:~228-245 (`useAllAlertRuleAbilities` \u2192 `useAllRulerRuleAbilities`) \u2014 The deprecated CombinedRule hook used to compute `isFederated = isFederatedRuleGroup(rule.group)`. It now delegates to a function that hard-codes `isFederated = false`. Scenario: federated Mimir rule groups were treated as immutable (no Edit, Delete, Duplicate) for every caller of `useAllAlertRuleAbilities` / `useAlertRuleAbility(ies)`, including `RuleActionsButtons.tsx` and `RuleDetailsButtons`. They are now offered as editable. `isFederatedRuleGroup` is still used elsewhere, for example RuleDetailsButtons.tsx:38. Fix: keep the federated check in the CombinedRule wrapper, for example by passing it into the shared hook."
+    },
+    {
+     "id": "Z5",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:289 \u2014 leftover comment `// duplicate` after `useIsGrafanaPromRuleEditable(rule)`."
+    },
+    {
+     "id": "Z6",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:22,30,60 \u2014 the `operation` prop is never passed now that the Creating/Deleting states were removed. It is dead, along with the `RuleOperation` import."
+    },
+    {
+     "id": "Z7",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaRuleListItem.tsx:~46 \u2014 `rule && rule.type === PromRuleType.Alerting ? rule : undefined` is redundant after the `alertingRule(rule)` guard."
+    },
+    {
+     "id": "Z8",
+     "text": "public/app/features/alerting/unified/hooks/useAbilities.ts:~397-420 \u2014 `useGrafanaPromRuleAbilities` memoizes on `actions`. `AlertRuleMenu` passes a fresh array literal on every render, so the memo never hits. This is harmless."
+    },
+    {
+     "id": "Z9",
+     "text": "public/locales/*/grafana.json \u2014 the removed keys `cannot-find-rule-details-for` and `cannot-load-rule-details-for` remain in the de-DE, es-ES, ru-RU, hu-HU and pt-BR files. Only en-US was updated; this is probably handled by the translation pipeline."
+    },
+    {
+     "id": "Z10",
+     "text": "public/app/features/alerting/unified/rule-list/GrafanaGroupLoader.test.tsx \u2014 the \"should render rule with url when ruler and prom rule exist\" title still mentions the ruler, which is no longer involved."
+    },
+    {
+     "id": "Z11",
+     "text": "[error-handling] public/app/features/alerting/unified/rule-list/FilterView.tsx:~157 \u2014 The `GrafanaRuleListItem` returned from `rules.map` lost its `key` (the old `GrafanaRuleLoader` had `key={key}`). The `key` is still destructured and used by the other two cases. Scenario: React warns about a missing key. As the filtered results grow or reorder, component state (the delete modal, the silence drawer, the clone redirect) can attach to the wrong rule. Fix: add `key={key}`."
+    },
+    {
+     "id": "Z12",
+     "text": "[config] public/app/features/alerting/unified/rule-list/components/RuleActionsButtons.V2.tsx:~146 \u2014 `getEditableIdentifier` returns undefined for a non-Grafana `promRule` when no `rule` is given. The component then returns null, so all actions vanish (the Edit button and the More menu), and it calls `logWarning` during render, so it fires on every re-render. This is a new failure mode, because the old `rule` prop was mandatory. Current callers always pass `rule` for data-source rules, so it bites only a later caller. Low risk, but the side effect belongs outside render."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 42,
+  "title": "FEATURE: Can edit category/host relationships for embedding",
+  "golden": [
+   {
+    "id": "g42_0",
+    "comment": "The EmbeddableHost model's before_validation callback calls self.host.sub! to strip http://, https://, and path segments, but if self.host is nil, this raises NoMethodError."
+   },
+   {
+    "id": "g42_1",
+    "comment": "The update and destroy methods in Admin::EmbeddableHostsController do not validate the existence of the EmbeddableHost record retrieved by ID. If EmbeddableHost.where(id: params[:id]).first returns nil (i.e., the host does not exist), attempting to call methods on the nil object (e.g., save_host or destroy) will result in a NoMethodError."
+   },
+   {
+    "id": "g42_2",
+    "comment": "record_for_host compares lower(host) = ? but does not normalize the parameter\u2019s case, so mixed\u2011case referer hosts may fail to match even though comparison intends to be case\u2011insensitive."
+   },
+   {
+    "id": "g42_3",
+    "comment": "Because this migration inserts embeddable_hosts rows with raw SQL, any existing embeddable_hosts values that include http:// or /https:// or path segments won\u2019t go through the EmbeddableHost model\u2019s normalization, so the new host lookup (which compares only the bare host) may fail for migrated data. Consider ensuring that migrated hosts are normalized to the same format as newly created EmbeddableHost records so existing embedding configurations keep working."
+   },
+   {
+    "id": "g42_4",
+    "comment": "The contents of `category_fabricator.rb` and `embeddable_host_fabricator.rb` have been swapped, resulting in the loss of original category fabricators and potentially causing errors in fabricator usage."
+   },
+   {
+    "id": "g42_5",
+    "comment": "The SQL query in the `app/controllers/admin/embeddable_hosts_controller.rb` file uses string interpolation (`'#{h}'`) to insert values, which is vulnerable to SQL injection. It should use parameter binding or proper quoting to prevent this security vulnerability."
+   },
+   {
+    "id": "g42_6",
+    "comment": "The migration accesses execute(...)[0]['id'] without checking if the query returned any rows, which causes a crash when no embed_category setting exists. This can lead to a broken feature when attempting to edit category/host relationships."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:9-11 - The `embed_category` lookup indexes `[0]['id']` on the result without checking for rows. On any site where `embed_category` is unset (the default is '', so usually there is no row) or does not match a category name, the result is empty. `[0]` then raises (IndexError or NoMethodError on nil), so the migration aborts and the deploy fails. The same unchecked `[0]['value']` on line 15 crashes if `uncategorized_category_id` has no row."
+    },
+    {
+     "id": "W2",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:24-25 - Existing hosts are copied over raw. The old setting accepted entries like \"http://eviltrout.com\" or \"https://example.com/1234\", and `allows_embeddable_host?` normalised them. The migration does not strip the scheme or path, and it does not run the model's before_validation or validation. `record_for_host` compares only the bare hostname, so those migrated rows never match. After the upgrade, embedding silently stops working on sites whose setting included a scheme or path. Blank lines also become empty-host rows."
+    },
+    {
+     "id": "W3",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:25 - The host value is interpolated straight into SQL (`'#{h}'`) without quoting. A value containing a quote breaks the migration, and the pattern is SQL-injection prone. It should use `quote`/sanitize or an ActiveRecord model."
+    },
+    {
+     "id": "W4",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:2,31 - The data migration and the `DELETE FROM site_settings` run inside `change`. A rollback drops the table but cannot restore the deleted `embeddable_hosts`/`embed_category` settings, so all host configuration is lost. `create_table ... force: true` also silently drops any existing table."
+    },
+    {
+     "id": "W5",
+     "text": "app/models/embeddable_host.rb:17 - The query compares `lower(host)` to `uri.host` without lowercasing the input. A referer or embed URL with uppercase letters in the hostname (e.g. \"http://EvilTrout.com/...\") is rejected even though the host is registered."
+    },
+    {
+     "id": "W6",
+     "text": "app/models/embeddable_host.rb:2,14-17 - The format validation explicitly allows a port (\"example.com:8080\"), and before_validation keeps it. Lookups compare against `uri.host`, which never includes the port. A host saved with a port is accepted by the admin UI but can never match, so embedding from it always fails with \"invalid referer host\"."
+    },
+    {
+     "id": "W7",
+     "text": "app/models/embeddable_host.rb:2 - The validation regex only allows dotted names with a 2-5 letter alphabetic TLD. It rejects \"localhost\", IP addresses and longer TLDs (.museum, .technology, .photography, etc.), all of which the old setting supported. Such hosts can no longer be added. Migrated rows that fail validation cannot be edited and re-saved."
+    },
+    {
+     "id": "W8",
+     "text": "app/models/embeddable_host.rb:5-7 - before_validation calls `self.host.sub!` with no nil check. Saving a record with no host (e.g. a POST/PUT without `embeddable_host[host]`) raises NoMethodError and returns a 500 instead of a validation error. The model also has no uniqueness validation or index on host. Duplicate hosts are allowed, `record_for_host` then picks an arbitrary row, and the category used for new topics becomes non-deterministic."
+    },
+    {
+     "id": "W9",
+     "text": "app/controllers/admin/embeddable_hosts_controller.rb:10-11,15-16 - update/destroy use `where(id:).first` and then call methods on the result without a nil check. An unknown or already-deleted id raises NoMethodError (500) instead of returning 404 (use `find` or `raise Discourse::NotFound`). `params[:embeddable_host][...]` on line 23 likewise raises when the param is missing."
+    },
+    {
+     "id": "W10",
+     "text": "app/controllers/admin/embeddable_hosts_controller.rb:24-25 - `category_id` is accepted without checking that the category exists. A bogus id is stored, the table has no FK constraint, and nothing happens when a category is later deleted. Embedded topics for that host then silently fall back to no category, and the admin list shows an empty category badge."
+    },
+    {
+     "id": "W11",
+     "text": "app/models/topic_embed.rb:36,43 - The category now comes only from the EmbeddableHost that matches the URL, and the global `embed_category` setting was removed. Topics imported by the PollFeed job (`feed_polling_url`) whose article host is not a registered embeddable host now always get `category: nil`. Before, they got the configured embed category. This is a regression for feed-import users, and there is no longer any way to choose a category for them."
+    },
+    {
+     "id": "W12",
+     "text": "app/assets/javascripts/discourse/models/store.js.es6:193-201 - The new `_ids` branch runs for every key ending in `_ids` in any `__rest_serializer` payload. It calls `obj[k].map` without a null check, so a null `*_ids` value throws. Ids missing from the sideloaded root become `undefined` entries in the array, yet the original `*_ids` key is deleted anyway, so the data is lost. `hydrated || []` is dead code, because `map` always returns an array."
+    },
+    {
+     "id": "W13",
+     "text": "app/assets/javascripts/admin/components/embeddable-host.js.es6:26-27,34,38 - `categoryId` is only initialised in the `edit` action. A newly added host (which starts in edit mode via `isNew`) sends `category_id: null`. The server stores the uncategorized category, but the client sets `host.category` to `Discourse.Category.findById(null)` (undefined), so the row shows no category until the page is reloaded."
+    },
+    {
+     "id": "W14",
+     "text": "app/assets/javascripts/admin/components/embeddable-host.js.es6:46-48 - `destroyRecord()` has no `.catch(popupAjaxError)`. A failed delete gives the admin no feedback, and the promise rejection is unhandled."
+    },
+    {
+     "id": "W15",
+     "text": "app/assets/javascripts/admin/controllers/admin-embedding.js.es6:5-7 / app/controllers/admin/embedding_controller.rb:9-11 - `saveChanges` and the `PUT /admin/customize/embedding` route are dead code. The server `update` action ignores its params and only re-renders, and no template calls `saveChanges`. It adds an unused write endpoint."
+    },
+    {
+     "id": "W16",
+     "text": "app/controllers/admin/embeddable_hosts_controller.rb:3 / app/controllers/admin/embedding_controller.rb:3 - `before_filter :ensure_logged_in, :ensure_staff` duplicates the filters Admin::AdminController already declares, so they run twice. These are admin-only endpoints, yet the controllers check staff, not admin; only the route `AdminConstraint` keeps moderators out."
+    },
+    {
+     "id": "W17",
+     "text": "spec/fabricators/category_fabricator.rb:1-4 / spec/fabricators/embeddable_host_fabricator.rb:1-27 - The file contents are swapped. category_fabricator.rb now defines only the `:embeddable_host` fabricator, and all the category fabricators moved into embeddable_host_fabricator.rb. It works only because every fabricator file is loaded, and it is very confusing for maintainers."
+    },
+    {
+     "id": "W18",
+     "text": "spec/models/topic_spec.rb:1403-1405 - \"is false if embeddable_host is blank\" no longer tests anything about hosts, because `expandable_first_post?` no longer looks at hosts. It passes only because `has_topic_embed?` is false on an unsaved topic, so the test name is misleading. test/javascripts/models/store-test.js.es6:111 similarly calls `store.find('fruit', 2)`, but the pretender always returns fruit 1, so the test asserts against data for a different id than it requests."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[data-loss] db/migrate/20150818190757_create_embeddable_hosts.rb:9-11 \u2014 `execute(\"SELECT c.id ... WHERE s.name = 'embed_category'\")[0]['id']` indexes row 0 without checking that a row exists. pg 0.18 (Gemfile.lock) raises IndexError (\"Index 0 is out of range\") on an empty result. Line 15 does the same for `uncategorized_category_id`. Scenario: on a fresh install (site_settings empty while migrations run, before fixtures seed uncategorized_category_id), or on any existing site that never set embed_category (default '' is not stored as a row), `rake db:migrate` aborts, and deploy and install fail. Fix: guard like 20140715190552 does (`r = execute(...); r.ntuples > 0 ? r[0]['id'].to_i : 0`) for both queries."
+    },
+    {
+     "id": "X2",
+     "text": "[data-loss] db/migrate/20150818190757_create_embeddable_hosts.rb:22-25 \u2014 old `embeddable_hosts` entries are inserted verbatim. The old `SiteSetting.allows_embeddable_host?` accepted `http://host`, `https://host/path` (via `URI(h).host`) and the old specs covered those forms, but `EmbeddableHost.record_for_host` (app/models/embeddable_host.rb:17) compares `lower(host)` with the bare `uri.host`. Scenario: a site whose setting held `https://blog.example.com` gets a row with that exact string, so after the upgrade every embed request is refused with \"invalid referer host\" and TopicRetriever stops importing. Fix: normalise each entry the way the model's before_validation does (strip scheme, path and blanks) before inserting, and bind or quote it (`'#{h}'` also breaks on a quote)."
+    },
+    {
+     "id": "X3",
+     "text": "[data-loss] db/migrate/20150818190757_create_embeddable_hosts.rb:9-11 \u2014 the old embed_category was resolved by TopicCreator#find_category (lib/topic_creator.rb:117-120) as either a numeric id or a case-insensitive name (`name_lower`), but the migration only joins on `s.value = c.name` (exact case, no ids). Scenario: a site with embed_category \"5\" or \"blog\" (category \"Blog\") silently gets every migrated host mapped to Uncategorized, and new embedded topics go to the wrong category. Fix: match by id when numeric, else `lower(c.name) = lower(s.value)`."
+    },
+    {
+     "id": "X4",
+     "text": "[broken-flow] app/models/topic_embed.rb:36,43 \u2014 the category now comes only from the embeddable host matching the article URL, and the embed_category setting is removed with no replacement. TopicEmbed.import is also called by the feed poller (app/jobs/scheduled/poll_feed.rb:39) and lib/tasks/typepad.thor:63, which never check the host list. Scenario: a site using feed_polling_url whose feed item URLs are on a host that isn't listed (e.g. feedburner/www vs bare domain) used to get embed_category and now gets Uncategorized after the migration deletes the setting. Fix: fall back to a default category setting, or document/require that feed hosts be added."
+    },
+    {
+     "id": "X5",
+     "text": "[input-validation] app/models/embeddable_host.rb:2 \u2014 `\\.[a-z]{2,5}` rejects `localhost`, IP addresses and TLDs longer than 5 characters (e.g. `.photography`, `.technology`), all of which the old free-text setting allowed. Scenario: an admin cannot add `blog.example.photography`, and a migrated row with such a host can no longer be edited (save fails validation). Fix: loosen the TLD part, or validate by parsing with URI."
+    },
+    {
+     "id": "X6",
+     "text": "[broken-flow] app/assets/javascripts/admin/components/embeddable-host.js.es6:38 \u2014 after save, `category` is set from the local `categoryId`, which is null when the admin left the chooser empty, while the server stored uncategorized_category_id (embeddable_hosts_controller.rb:25). Scenario: adding a host without picking a category shows an empty category cell until reload, although topics will post to Uncategorized. Fix: use the returned `host.get('category_id')`."
+    },
+    {
+     "id": "X7",
+     "text": "app/assets/javascripts/admin/controllers/admin-embedding.js.es6:5-7 \u2014 `saveChanges` is never triggered by any template, and the matching `PUT customize/embedding` (app/controllers/admin/embedding_controller.rb:9-11, config/routes.rb:139) does nothing. Leftover code."
+    },
+    {
+     "id": "X8",
+     "text": "spec/fabricators/category_fabricator.rb / spec/fabricators/embeddable_host_fabricator.rb \u2014 the contents are swapped: the category fabricators live in embeddable_host_fabricator.rb and the embeddable_host fabricator lives in category_fabricator.rb."
+    },
+    {
+     "id": "X9",
+     "text": "test/javascripts/models/store-test.js.es6:111 \u2014 the test finds fruit 2 (banana, color_ids [3]) but asserts colors [1,2]. It passes only because the pretender `/fruits/:id` always returns fruits[0]. Misleading."
+    },
+    {
+     "id": "X10",
+     "text": "spec/models/topic_spec.rb:1403 \u2014 \"is false if embeddable_host is blank\" no longer tests hosts (expandable_first_post? doesn't look at them). It passes because has_topic_embed? is false. Typo \"emeddable\" at line 1407."
+    },
+    {
+     "id": "X11",
+     "text": "spec/models/embeddable_host_spec.rb:23 \u2014 the describe block is still named \"allows_embeddable_host\", which is the removed SiteSetting method."
+    },
+    {
+     "id": "X12",
+     "text": "config/locales/client.en.yml:2498 \u2014 `admin.embedding.edit` is never used."
+    },
+    {
+     "id": "X13",
+     "text": "app/controllers/admin/embeddable_hosts_controller.rb:3 and app/controllers/admin/embedding_controller.rb:3 \u2014 `ensure_logged_in, ensure_staff` repeat the filters Admin::AdminController already adds."
+    },
+    {
+     "id": "X14",
+     "text": "[input-validation] app/models/embeddable_host.rb:2 \u2014 the format regex accepts a port (`(:[0-9]{1,5})?`) and before_validation keeps it, but record_for_host (line 14-17) looks up `uri.host`, which never includes the port. Scenario: the admin saves `example.com:8080`, it saves fine, and embedding from that site is still refused. Fix: strip the port, or reject it in validation."
+    },
+    {
+     "id": "X15",
+     "text": "[other] app/models/embeddable_host.rb:1-18 / db/migrate/20150818190757_create_embeddable_hosts.rb:3-7 \u2014 no uniqueness validation or index on host, and record_for_host uses `.first` with no order. Scenario: the same host is added twice with different categories (or entered once as `http://x` and once as `x`), and imported topics land in whichever row Postgres returns first, which can vary. Fix: `validates_uniqueness_of :host, case_sensitive: false` plus a unique index on lower(host)."
+    },
+    {
+     "id": "X16",
+     "text": "[error-handling] app/models/embeddable_host.rb:5-6 \u2014 `self.host.sub!` runs on nil when no host is sent. Scenario: POST/PUT /admin/embeddable_hosts without `embeddable_host[host]` raises NoMethodError (500) instead of a validation error. Fix: `self.host = host.to_s.sub(...)` or return early when blank."
+    },
+    {
+     "id": "X17",
+     "text": "[error-handling] app/controllers/admin/embeddable_hosts_controller.rb:10-11,15-16,23-24 \u2014 `EmbeddableHost.where(id:).first` can be nil and `params[:embeddable_host]` can be missing. Scenario: deleting a host already removed in another tab, or a request without the wrapper key, gives NoMethodError and a 500 rather than a 404/400. Fix: `find_by` plus `raise Discourse::NotFound` and `params.require(:embeddable_host)`."
+    },
+    {
+     "id": "X18",
+     "text": "[error-handling] app/assets/javascripts/admin/components/embeddable-host.js.es6:46 \u2014 `destroyRecord()` has no `.catch`. Scenario: if the DELETE fails (500, or the host is already deleted), nothing is shown to the admin and the row stays with no feedback. Fix: add `.catch(popupAjaxError)`."
+    },
+    {
+     "id": "X19",
+     "text": "[error-handling] app/assets/javascripts/discourse/models/store.js.es6:192-201 \u2014 every key ending in `_ids` in any `__rest_serializer` payload is now treated as an id list: `obj[k].map` throws if the value is null, ids not found in the sideloaded collection become `undefined` entries, and the raw `*_ids` key is deleted even when nothing hydrated (the single-id branch keeps the key in that case). `hydrated || []` is dead because map always returns an array. Scenario: no current rest_serializer payload has a `*_ids` field, so this bites the first serializer that adds one without sideloading (e.g. `group_ids`) or that sends null: the page throws, or the ids are lost. Fix: skip when the value isn't an array, and keep `obj[k]` unless every id was hydrated."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "Migration at db/migrate/20150818190757_create_embeddable_hosts.rb uses string interpolation in raw SQL: VALUES ('#{h}', ...) which is unparameterized and a SQL injection risk"
+    },
+    {
+     "id": "Y2",
+     "text": "Fabricator files appear swapped: category_fabricator.rb contains the embeddable_host fabricator and embeddable_host_fabricator.rb contains category fabricators"
+    },
+    {
+     "id": "Y3",
+     "text": "Migration uses force: true which will drop the table if it already exists, potentially causing data loss on re-run"
+    },
+    {
+     "id": "Y4",
+     "text": "embedding_controller.rb update action is a no-op - it re-renders without saving anything"
+    },
+    {
+     "id": "Y5",
+     "text": "rest.js.es6 type.replace('_', '-') only replaces the first underscore, not all occurrences, which could be fragile for other types"
+    },
+    {
+     "id": "Y6",
+     "text": "Tests for the new controller are minimal - only checks inheritance with no integration tests for CRUD actions"
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:9-11 - The `embed_category` lookup does `execute(...)[0]['id']` without checking whether any row came back. When `embed_category` was never set (the default, so no site_settings row exists) or doesn't match a category name, the result is empty and `PG::Result#[](0)` raises IndexError. That aborts the migration on most existing installs and on every fresh database (including test DB setup), so `rake db:migrate` fails. The `category_id == 0` fallback is never reached."
+    },
+    {
+     "id": "Z2",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:22-25 - Old `embeddable_hosts` values are copied into the table as-is. The old setting accepted entries like `http://eviltrout.com` or `https://example.com/1234` (the old code ran `URI(h).host` on them). The migration doesn't strip the scheme or path, or trailing `\\r`/whitespace, and doesn't skip blank lines. `record_for_host` compares `lower(host)` exactly against the bare hostname, so those migrated rows never match and embedding stops working after the upgrade for those sites. The value is also interpolated into SQL without quoting, so a host containing `'` breaks the migration (an SQL injection pattern)."
+    },
+    {
+     "id": "Z3",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:10 - The old `embed_category` is matched with `s.value = c.name`, which is case-sensitive and by name only. TopicCreator matched it case-insensitively (`name_lower`) and also accepted a numeric id. Valid old settings that differ in case or hold an id end up silently mapped to Uncategorized."
+    },
+    {
+     "id": "Z4",
+     "text": "db/migrate/20150818190757_create_embeddable_hosts.rb:2,31 - The migration is written as `change` but uses raw `execute` data moves and deletes the old site settings, so it can't be rolled back (IrreversibleMigration). There is no `down` that restores `embeddable_hosts`/`embed_category`."
+    },
+    {
+     "id": "Z5",
+     "text": "app/models/embeddable_host.rb:2 - The host format regex only accepts names ending in a 2-5 letter TLD. `localhost`, IP addresses and longer TLDs (e.g. `.museum`, `.technology`) can't be added, although the old free-text setting allowed them. The regex does allow a `:port`, but `record_for_host` compares against `uri.host`, which never includes the port, so a host saved with a port can never match."
+    },
+    {
+     "id": "Z6",
+     "text": "app/models/embeddable_host.rb:5-7 - `before_validation` calls `self.host.sub!` with no nil check. Creating or updating a host without a `host` value (e.g. a POST without it, or `EmbeddableHost.new.valid?`) raises NoMethodError and returns a 500 instead of a validation error. There is also no presence or uniqueness validation (or index), so duplicate hosts with different categories can exist and `record_for_host` picks one arbitrarily."
+    },
+    {
+     "id": "Z7",
+     "text": "app/models/embeddable_host.rb:17 - `where(\"lower(host) = ?\", host)` lowercases the stored value but not the argument (`uri.host` keeps its case). A referer or `embed_url` with uppercase letters is rejected by EmbedController#ensure_embeddable and TopicRetriever#invalid_host?. TopicEmbed.import only works because it downcases the URL first."
+    },
+    {
+     "id": "Z8",
+     "text": "app/controllers/admin/embeddable_hosts_controller.rb:10,15-16,23-24 - `update` and `destroy` use `where(id:).first`, so an unknown id gives nil and then NoMethodError (500) instead of a 404. A missing `embeddable_host` param also raises NoMethodError on `params[:embeddable_host][:host]` instead of a 400."
+    },
+    {
+     "id": "Z9",
+     "text": "app/assets/javascripts/admin/components/embeddable-host.js.es6:38 - After saving, the component sets `host.category` from the local `categoryId` instead of the server response. If no category was chosen, the server stores `uncategorized_category_id`, but the row shows an empty category badge until the page is reloaded."
+    },
+    {
+     "id": "Z10",
+     "text": "app/assets/javascripts/admin/components/embeddable-host.js.es6:46-48 - `destroyRecord()` has no `.catch(popupAjaxError)`. If the delete fails, nothing is shown to the admin and the row just stays, unlike save, which reports errors."
+    },
+    {
+     "id": "Z11",
+     "text": "app/assets/javascripts/discourse/models/store.js.es6:192-201 - The store now treats every top-level `*_ids` key in any `__rest_serializer` payload as an embedded collection. A `null` value crashes on `obj[k].map`. Ids with no matching sideloaded record become `undefined` entries, and the original id array is deleted, so the data is lost. `hydrated || []` is dead code, since `map` always returns an array. The plural is built naively (`category_ids` -> `categorys`)."
+    },
+    {
+     "id": "Z12",
+     "text": "test/javascripts/models/store-test.js.es6:111 - The test calls `store.find('fruit', 2)`, but the `/fruits/:id` pretender handler (test/javascripts/helpers/create-pretender.js.es6:226-228) always returns `fruits[0]`. The colour assertions `[1,2]` therefore check apple's data. Fruit 2 (banana) actually has `color_ids: [3]`, so the test passes only because the mock ignores the id and is misleading."
+    },
+    {
+     "id": "Z13",
+     "text": "spec/fabricators/category_fabricator.rb:1 - The fabricator file contents were swapped. `category_fabricator.rb` now defines `:embeddable_host`, and `embeddable_host_fabricator.rb` holds all the category fabricators (`:category`, `:diff_category`, `:happy_category`, `:private_category`). It still loads, but the files are misnamed and confusing to maintain."
+    },
+    {
+     "id": "Z14",
+     "text": "app/models/topic_embed.rb:36-43 - The import category now comes only from the EmbeddableHost that matches the article URL, and the `embed_category` setting was removed. Topics imported by the PollFeed job from URLs whose host isn't in the list (or when no hosts are configured) can no longer be put in a configured category; previously `embed_category` applied to all embedded imports."
+    },
+    {
+     "id": "Z15",
+     "text": "app/controllers/admin/embedding_controller.rb:9 / app/assets/javascripts/admin/controllers/admin-embedding.js.es6:5 - `Admin::EmbeddingController#update` (and the `PUT customize/embedding` route) and the client `saveChanges` action are no-ops that nothing in the UI calls. This is dead, half-finished code."
+    },
+    {
+     "id": "Z16",
+     "text": "spec/controllers/admin/embeddable_hosts_controller_spec.rb:5 - The new server code has almost no test coverage. The controller specs only check the subclass relationship, with nothing for create/update/destroy, the uncategorized fallback, the embedding show payload or the data migration. That is why the problems above (e.g. the migration crash and the nil-host 500s) weren't caught."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 43,
+  "title": "scale-color $lightness must use $secondary for dark themes",
+  "golden": [
+   {
+    "id": "g43_0",
+    "comment": "In .topic-meta-data h5 a, the original code had color: scale-color($primary, $lightness: 30%) but was changed to dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%)). The lightness for the light theme changed from 30% to 70%, which is a dramatic inversion"
+   },
+   {
+    "id": "g43_1",
+    "comment": "This change for desktop/user.css changes $primary from 30% to 50% for the light theme; most other changes preserve the original $primary value and move the complement to $secondary for dark. Consider reviewing this (also applies to a similar .name change in the mobile variant)."
+   },
+   {
+    "id": "g43_2",
+    "comment": "In topic-post.css the original code used $lightness: 70% but the replacement uses $lightness: 30% for the light theme. This makes the text significantly darker than intended."
+   },
+   {
+    "id": "g43_3",
+    "comment": "The light theme color for `.topic-meta-data h5 a` was changed from `scale-color($primary, $lightness: 30%)` to `scale-color($primary, $lightness: 70%)`, which may unintentionally reduce contrast and affect readability. This change should be reviewed to ensure it aligns with design intentions."
+   },
+   {
+    "id": "g43_4",
+    "comment": "In mobile/user.scss line 497, the lightness value for dark themes should be inverted to 70% instead of being changed to 50%. This change may lead to unintended visual regressions in light themes."
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "desktop/topic-post.scss: .topic-meta-data h5 a light-theme value changed from $primary 30% to 70% lightness, causing visual regression on light themes"
+    },
+    {
+     "id": "W2",
+     "text": "mobile/modal.scss: .custom-message-length light-theme value changed from $primary 70% to 30% lightness, inconsistent with desktop equivalent which correctly keeps 70%"
+    },
+    {
+     "id": "W3",
+     "text": "mobile/topic-post.scss: h3 light-theme value changed from $primary 20% to 50% lightness, while desktop keeps 20%"
+    },
+    {
+     "id": "W4",
+     "text": "desktop/user.scss and mobile/user.scss: .group-member-info .name changed from $primary 30% to 50% lightness, altering light-theme appearance"
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "app/assets/stylesheets/desktop/topic-post.scss:291 - The original `scale-color($primary, $lightness: 30%)` became `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))`. The percentages are swapped. On light themes the bold reply-to/embedded-post author link is now much paler (70% instead of 30%), which changes light-theme styling the commit should have left alone. On dark themes it gets 30% of `$secondary` instead of the matching 70%, so it is barely visible. Expected: `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`."
+    },
+    {
+     "id": "X2",
+     "text": "app/assets/stylesheets/desktop/user.scss:522 - The `.name` colour was `scale-color($primary, $lightness: 30%)` but now uses 50%/50% (copied from the `.title` rule below it). On light themes the name gets lighter (50% instead of 30%) and no longer stands out from the title. The dark-theme value is also not the mirror of the original (it should be 70%)."
+    },
+    {
+     "id": "X3",
+     "text": "app/assets/stylesheets/mobile/modal.scss:102 - `.custom-message-length` was `scale-color($primary, $lightness: 70%)` but became `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`. The arguments are inverted: on light themes the hint text is now dark (30%) instead of pale (70%), and on dark themes it is too bright. It also no longer matches the desktop version (desktop/modal.scss:94 correctly uses 70%/30%)."
+    },
+    {
+     "id": "X4",
+     "text": "app/assets/stylesheets/mobile/topic-post.scss:182 - The `h3` colour was `scale-color($primary, $lightness: 20%)` but became 50%/50%. On light themes the h3 is now much lighter and looks the same as the `h4` below it (also 50%). The desktop equivalent (desktop/topic-post.scss:321) correctly uses 20%/80%."
+    },
+    {
+     "id": "X5",
+     "text": "app/assets/stylesheets/mobile/user.scss:497 - Same mistake as desktop: the `.name` colour was `scale-color($primary, $lightness: 30%)` but is now 50%/50%. The light-theme colour changes and the dark-theme value is wrong; it should be 30%/70%."
+    },
+    {
+     "id": "X6",
+     "text": "app/assets/stylesheets/common/base/_topic-list.scss:115 - The change is incomplete. `.topic-list.categories .category .badge-notification { color: scale-color($primary, $lightness: 50%); }` was not converted, and it is now the only remaining `scale-color($primary, $lightness: ...)` in the stylesheets. On dark themes these category badge counts still use the `$primary`-based colour, which the commit was meant to remove."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "[other] app/assets/stylesheets/desktop/topic-post.scss:291 \u2014 `.topic-meta-data h5 a` was `scale-color($primary, $lightness: 30%)` and is now `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))`. The values are swapped: the light branch should stay at 30% and the dark branch should be 70%. Scenario: on the default light theme, the bold username link in the reply-to post metadata turns from dark grey to faint light grey, and on dark themes it comes out too dim. Fix: `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`."
+    },
+    {
+     "id": "Y2",
+     "text": "[other] app/assets/stylesheets/mobile/modal.scss:102 \u2014 `.custom-message-length` was `scale-color($primary, $lightness: 70%)` and is now `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`. The values are swapped here too (desktop/modal.scss:94 has the right order, 70%/30%). Scenario: on light themes on mobile, the faint character-count hint turns dark, and on dark themes it is brighter than intended. Fix: `dark-light-choose(scale-color($primary, $lightness: 70%), scale-color($secondary, $lightness: 30%))`."
+    },
+    {
+     "id": "Y3",
+     "text": "[other] app/assets/stylesheets/mobile/topic-post.scss:182 \u2014 the `h3` colour was `scale-color($primary, $lightness: 20%)` and is now `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. Scenario: on light themes, the mobile topic-map / link-summary heading drops from near-black to mid-grey, a regression unrelated to dark themes. desktop/topic-post.scss:321 converted the same rule correctly (20%/80%). Fix: `dark-light-choose(scale-color($primary, $lightness: 20%), scale-color($secondary, $lightness: 80%))`."
+    },
+    {
+     "id": "Y4",
+     "text": "[other] app/assets/stylesheets/desktop/user.scss:522 \u2014 `.group-member-info .name` was `scale-color($primary, $lightness: 30%)` and is now `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`. Scenario: on light themes, group member names lighten from 30% to 50% and can no longer be told apart from `.title` on the line below, which is also 50%. On dark themes they get 50% where 70% would match. Fix: `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`."
+    },
+    {
+     "id": "Y5",
+     "text": "[other] app/assets/stylesheets/mobile/user.scss:497 \u2014 the same mistake as FIX 4 in the mobile `.group-member-info .name` rule (30% became 50%/50%). Scenario: on light themes, mobile group member names lighten and match the `.title` colour. Fix: `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`."
+    },
+    {
+     "id": "Y6",
+     "text": "[missing-feature] app/assets/stylesheets/common/base/_topic-list.scss:115 \u2014 `.topic-list.categories .category .badge-notification { color: scale-color($primary, $lightness: 50%); }` was not converted. It is the only bare `scale-color($primary, $lightness: \u2026)` left in app/assets/stylesheets. Scenario: on dark themes, category post-count badges on the categories page still use a scaled `$primary`, the very case the change sets out to fix, while the rest of the file was converted. Fix: `dark-light-choose(scale-color($primary, $lightness: 50%), scale-color($secondary, $lightness: 50%))`."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "app/assets/stylesheets/desktop/topic-post.scss:291 - The light-theme value was changed as well as wrapped: the original `scale-color($primary, $lightness: 30%)` became `scale-color($primary, $lightness: 70%)`, with the dark value set to `$secondary` 30%. On the default light theme, the bold reply/username links in this block are now much paler and lower-contrast than before. It should be `dark-light-choose(scale-color($primary, $lightness: 30%), scale-color($secondary, $lightness: 70%))`."
+    },
+    {
+     "id": "Z2",
+     "text": "app/assets/stylesheets/desktop/user.scss:522 - The `.name` colour was originally `scale-color($primary, $lightness: 30%)` but is now `scale-color($primary, $lightness: 50%)` / `$secondary` 50%. This changes the light-theme appearance: the name is lighter and looks the same as `.title`. It should be 30% / 70%."
+    },
+    {
+     "id": "Z3",
+     "text": "app/assets/stylesheets/mobile/modal.scss:102 - `.custom-message-length` was `scale-color($primary, $lightness: 70%)` but the light branch is now `$primary` 30% and the dark branch `$secondary` 70%. The values are inverted, so light-theme text is now much darker than intended and dark themes get the wrong shade. It should be 70% / 30%, matching desktop/modal.scss."
+    },
+    {
+     "id": "Z4",
+     "text": "app/assets/stylesheets/mobile/topic-post.scss:182 - The topic-map `h3` was `scale-color($primary, $lightness: 20%)` but is now 50% / 50%. On light themes this heading changes from near-primary to mid-grey. It should be `dark-light-choose(scale-color($primary, $lightness: 20%), scale-color($secondary, $lightness: 80%))`, matching desktop/topic-post.scss."
+    },
+    {
+     "id": "Z5",
+     "text": "app/assets/stylesheets/mobile/user.scss:497 - Same mistake as in desktop/user.scss: `.name` was `$primary` 30% but is now 50% / 50%. This lightens the user name on light themes and changes it unintentionally. It should be 30% / 70%."
+    }
+   ]
+  }
+ },
+ {
+  "pr": 45,
+  "title": "FEATURE: per-topic unsubscribe option in emails",
+  "golden": [
+   {
+    "id": "g45_0",
+    "comment": "logic: Potential nil pointer exception - if no TopicUser record exists, tu will be nil and calling methods on it will crash"
+   },
+   {
+    "id": "g45_1",
+    "comment": "Typo in property name: 'stopNotificiationsText' should be 'stopNotificationsText' (missing 'n' in 'Notifications')"
+   }
+  ],
+  "lists": {
+   "W": [
+    {
+     "id": "W1",
+     "text": "app/controllers/topics_controller.rb:105-111 - `TopicUser.find_by(...)` can return nil (user never visited or has no TopicUser row for the topic, e.g. a mail forwarded to or opened by a user who was only notified via a category/watch setting, or a row that was cleaned up). `tu.notification_level` then raises NoMethodError and the user gets a 500 instead of being unsubscribed. It should use `TopicUser.change(current_user.id, topic_id, notification_level: ...)`, which creates the row when missing, publishes the MessageBus notification_level_change and handles the race."
+    },
+    {
+     "id": "W2",
+     "text": "app/controllers/topics_controller.rb:105-111 - A GET request changes state (notification level) with no confirmation. Email security scanners, link prefetchers and clients that pre-open links will silently unsubscribe or mute the user. The page also shows \"You will stop receiving notifications\", yet the change has already been made. Also `tu.save!` bypasses `TopicUser.change`, so no live update is published to other open tabs."
+    },
+    {
+     "id": "W3",
+     "text": "app/controllers/topics_controller.rb:105-111 - The toggle logic is surprising. A user at `regular` is set to `muted` and a user already `muted` stays muted. So someone who clicks twice, or a normal-level user who clicks \"stop notifications for this topic\", ends up fully muted. The text on the page (\"stop receiving notifications\") does not say that the topic will be muted."
+    },
+    {
+     "id": "W4",
+     "text": "app/controllers/topics_controller.rb:24-27 - `unsubscribe` is added to the `ensure_logged_in` filter. An email recipient who is not logged in clicks the link and gets a 403/error page instead of a login prompt followed by the unsubscribe. This is the normal case for email links, so the feature is hard to use."
+    },
+    {
+     "id": "W5",
+     "text": "lib/email/message_builder.rb:61-68,88-90 together with config/locales/server.en.yml:1852-1855 - `unsubscribe_link` now requires `%{unsubscribe_url}`. Any `MessageBuilder` use with `add_unsubscribe_link: true` and no `unsubscribe_url` now raises `I18n::MissingInterpolationArgument` when the body or html part is built. The builder does not guard against this. The spec had to be edited to pass `unsubscribe_url`, which confirms the new hidden requirement. Only `user_notifications.rb` was updated."
+    },
+    {
+     "id": "W6",
+     "text": "config/locales/server.en.yml:1852-1855 - The multi-line `|` block is also used for the plain-text body (`body << I18n.t('unsubscribe_link', ...)`). The text email gets a trailing newline and a markdown link `[click here](url)`. The `List-Unsubscribe` header is unchanged, so the topic link is not offered there. Other locale files still have the old one-line string, so non-English emails never show the per-topic link."
+    },
+    {
+     "id": "W7",
+     "text": "spec/ (whole change) - No tests were added for the new behaviour. There is no controller spec for `TopicsController#unsubscribe` (level change, slug redirect, missing TopicUser, anonymous user), no `Topic#unsubscribe_url` spec, and no check that the email contains the per-topic link. The only spec edit just supplies the new required argument."
+    },
+    {
+     "id": "W8",
+     "text": "config/routes.rb:436-442 - Unrelated edits to existing routes. The `moderator-liked` route was moved, and the `post_number` constraint was dropped from the two `summary` routes. This is scope creep and a small behaviour change, and it is not needed for the feature."
+    },
+    {
+     "id": "W9",
+     "text": "app/controllers/topics_controller.rb:500 - `render :show` was added to the shared `perform_show_response` html branch for every caller, so the `show` template is now forced for all html responses. It is needed for `unsubscribe`, but it is a global change to topic rendering made without a test."
+    },
+    {
+     "id": "W10",
+     "text": "app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5 (and templates/topic/unsubscribe.hbs:3) - The property name `stopNotificiationsText` is misspelled (consistently, so it works, but it is a typo). The text is rendered with triple-stash `{{{ }}}`, so it relies entirely on `fancyTitle` being safe HTML."
+    },
+    {
+     "id": "W11",
+     "text": "Unrelated formatting refactors mixed into the feature - app/models/topic_user.rb (scope indentation, `create_lookup`, MessageBus lines), app/views/email/notification.html.erb (whole file re-indented), app/assets/javascripts/discourse/routes/topic-from-params.js.es6 (var to const), lib/email/message_builder.rb and app/mailers/user_notifications.rb (style only). These make the diff hard to review and add regression risk to the email template and topic route with no test coverage."
+    }
+   ],
+   "X": [
+    {
+     "id": "X1",
+     "text": "[error-handling] app/controllers/topics_controller.rb:105-112 \u2014 `tu = TopicUser.find_by(user_id: current_user.id, topic_id: params[:topic_id])` is never nil-checked, then `tu.notification_level` is read. Scenario: a user is mentioned, quoted or replied to in a topic they have never opened. PostAlerter notifies such users and already handles a missing row (app/services/post_alerter.rb:22 uses `.try`, line 105 too). The same applies to a category-watch email. They get the new email, click \"stop receiving notifications about this topic\", and get NoMethodError on nil (HTTP 500). This is exactly the audience for the link. Fix: `tu = TopicUser.find_or_initialize_by(...)` or use `TopicUser.change(current_user.id, topic_id, notification_level: ...)`, which creates the row and publishes the MessageBus update."
+    },
+    {
+     "id": "X2",
+     "text": "[other] app/controllers/topics_controller.rb:105-112 \u2014 the action is a GET that flips the level by \"one step\" (above regular -> regular, otherwise -> muted), so it is not idempotent. Scenario: a user at tracking/watching clicks the link and lands at regular. A page reload, a mail client or link scanner prefetch, or the browser re-requesting the URL runs it again and the topic becomes muted. The user wanted to stop notifications and may not realise they have now muted the topic. Fix: make the target level deterministic (e.g. always `regular`, or mute only on an explicit second action), or do the change with a POST/PUT from the page button."
+    },
+    {
+     "id": "X3",
+     "text": "[auth-check] config/routes.rb:440-441 + app/controllers/topics_controller.rb:98 \u2014 a state change on GET with CSRF protection not applying to GET (`protect_from_forgery` only covers non-GET). Scenario: a post containing `![](/t/x/123/unsubscribe)` (or any same-site GET reference) makes every logged-in viewer's browser request it with their cookies, silently lowering or muting that viewer's notifications on topic 123. Combined with finding 1, repeated references escalate to muted. Fix: change the level only from a non-GET request issued by the page."
+    },
+    {
+     "id": "X4",
+     "text": "[other] app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5 and templates/topic/unsubscribe.hbs:3 \u2014 \"stopNotificiationsText\" is a misspelling (the two uses match, so it works)."
+    },
+    {
+     "id": "X5",
+     "text": "[scope-creep] config/routes.rb:437-442 \u2014 the `moderator-liked`/`summary` routes were reordered and `post_number: /\\d+/` was dropped from the summary constraints. There is no behaviour change, since those paths have no :post_number, but it is unrelated to the goal."
+    },
+    {
+     "id": "X6",
+     "text": "[scope-creep] app/models/topic_user.rb:8-12,59-66,113-115,125,194,218, app/mailers/user_notifications.rb:309-311, lib/email/message_builder.rb:24-40,60-70, app/views/email/notification.html.erb (whole file), app/assets/javascripts/discourse/routes/topic-from-params.js.es6, config/locales/client.en.yml:1020 \u2014 unrelated reformatting and refactoring (reindented scope, hash-brace spacing, ERB rewrite, var->const) mixed into the feature."
+    },
+    {
+     "id": "X7",
+     "text": "[leftover] app/controllers/topics_controller.rb:497-500 \u2014 `render :show` was added inside the shared `perform_show_response`, so every html show now renders explicitly. It is needed for the new action but affects all callers; it is harmless today."
+    },
+    {
+     "id": "X8",
+     "text": "[error-handling] config/locales/server.en.yml:1852-1855 + lib/email/message_builder.rb:68,90 \u2014 the shared `unsubscribe_link` string now requires `%{unsubscribe_url}`. Every mail with `add_unsubscribe_link: true` must pass it, but nothing enforces that. Scenario: any other caller or plugin that sets `add_unsubscribe_link` without `unsubscribe_url` (today only user_notifications.rb:294-295 passes both) raises I18n::MissingInterpolationArgument (or shows a \"missing\" marker) on build, which fails the whole email. RejectionMailer's DISALLOWED_TEMPLATE_ARGS (app/mailers/rejection_mailer.rb:6-12) also does not list `:unsubscribe_url`. Fix: only add the topic line when `unsubscribe_url` is present, or give it a default."
+    },
+    {
+     "id": "X9",
+     "text": "[missing-feature] spec/components/email/message_builder_spec.rb:171-172 \u2014 the only test change adds the option to an existing example. Nothing exercises `topics#unsubscribe` (no controller spec, no check that the email body or html contains the link or that the level changes), so the BLOCKER and FIX 1 above are untested. The existing \"List-Unsubscribe\" example would pass whatever the new code does. The audit brief says no tests were run, so this has not been run."
+    }
+   ],
+   "Y": [
+    {
+     "id": "Y1",
+     "text": "app/controllers/topics_controller.rb:98-116 (and config/routes.rb:440-441): The unsubscribe action changes the user's notification level on a plain GET. Email link scanners, browser prefetch, and `<img>`/link tricks from any page (CSRF) can change a logged-in user's subscription without consent. A state change like this should be a PUT/POST, with the GET page only asking for confirmation."
+    },
+    {
+     "id": "Y2",
+     "text": "app/controllers/topics_controller.rb:105-111: The action is a toggle, not an idempotent unsubscribe. A watching or tracking user becomes regular on the first visit. A reload, a second click, a scanner prefetch, or the 301-redirected request landing again moves them to muted. The page still says \"You will stop receiving notifications\", so the user cannot tell which state they ended up in."
+    },
+    {
+     "id": "Y3",
+     "text": "app/controllers/topics_controller.rb:105-107: `TopicUser.find_by(...)` can return nil. A user may get a notification email for a topic they have no TopicUser row for, for example a mention, a PM, or a topic they never opened. Then `tu.notification_level` raises NoMethodError and the user gets a 500. There is no nil check and no `TopicUser.change` fallback that would create the row."
+    },
+    {
+     "id": "Y4",
+     "text": "app/controllers/topics_controller.rb:105-113: The level is set by assigning the attribute and calling `save!` instead of `TopicUser.change`. `TopicUser.change` publishes the MessageBus `notification_level_change`, updates `notifications_reason_id`, and handles the `RecordNotUnique` race. A tab already open on the topic therefore keeps showing the old level, and the stored reason is stale. The route also hides the reason text on the client (`notificationReasonText` is set to null), which hides this inconsistency instead of fixing it."
+    },
+    {
+     "id": "Y5",
+     "text": "app/controllers/topics_controller.rb:105-110: A user at \"regular\" (the default) is moved to \"muted\". That also suppresses direct replies, mentions and quotes in the topic, which the user did not ask for with \"stop notifications\". A user at tracking or watching is only downgraded to regular, so they still get some emails even though the page says \"You will stop receiving notifications\". The behaviour and the message do not match."
+    },
+    {
+     "id": "Y6",
+     "text": "app/controllers/topics_controller.rb:24-47 and 98-103: `ensure_logged_in` applies to `unsubscribe`, so a logged-out user who clicks the email link gets a 403 and not a login prompt. After login there is no return to the unsubscribe URL. For an email link this is the common case. The slug-mismatch branch also sends a permanent 301 redirect for an action URL, and browsers cache those."
+    },
+    {
+     "id": "Y7",
+     "text": "config/locales/server.en.yml:1852 and lib/email/message_builder.rb:61-68,88-91: The shared `unsubscribe_link` string now requires `%{unsubscribe_url}`. Any caller that sets `add_unsubscribe_link: true` without `unsubscribe_url` raises `I18n::MissingInterpolationArgument` and the email is not built. Only `UserNotifications#notification_email` was updated, plus the spec. Plugins and any other mailer using the option will break. There is no default, such as falling back to `user_preferences_url`. Other locales (ja, ru, de and others) were not updated, so non-English emails get no per-topic link."
+    },
+    {
+     "id": "Y8",
+     "text": "app/mailers/rejection_mailer.rb:7-13: `:unsubscribe_url` was not added to `DISALLOWED_TEMPLATE_ARGS`. A caller of `send_rejection` can now pass a reserved option that the message builder uses directly."
+    },
+    {
+     "id": "Y9",
+     "text": "app/mailers/user_notifications.rb:295 and lib/email/message_builder.rb:106-107: The `List-Unsubscribe` header still points only to the user preferences URL. The new per-topic URL is not exposed there, so mail clients' one-click unsubscribe never uses the per-topic option."
+    },
+    {
+     "id": "Y10",
+     "text": "app/assets/javascripts/discourse/routes/topic-unsubscribe.js.es6:1-23 and app/assets/javascripts/discourse/routes/app-route-map.js.es6:13: The Ember route only loads the topic and shows the \"You will stop receiving notifications\" text. It does not call the server `unsubscribe` action. If the route is entered by in-app navigation or a pushState transition, it shows the success message but nothing was unsubscribed. The text is also shown even if the server-side action failed. The route map only has `/t/:slug/:id/unsubscribe`, not the slug-less `/t/:id/unsubscribe` that the server routes allow."
+    },
+    {
+     "id": "Y11",
+     "text": "app/assets/javascripts/discourse/templates/topic/unsubscribe.hbs:3 and app/assets/javascripts/discourse/controllers/topic-unsubscribe.js.es6:5: The template uses unescaped triple-stash `{{{stopNotificiationsText}}}` and interpolates `fancyTitle` into an i18n string. It is only safe because `Topic#fancy_title` HTML-escapes the title on the server. Any change to how `fancy_title` is produced would turn this into an XSS. The property name is also misspelled (`stopNotificiationsText`)."
+    },
+    {
+     "id": "Y12",
+     "text": "config/routes.rb:436-442: The `post_number: /\\d+/` constraints were silently removed from both `summary` routes, and unrelated routes were reordered. This is an unrelated behaviour change inside a feature PR. The new `t/:topic_id/unsubscribe` and `t/:slug/:topic_id/unsubscribe` routes are correctly placed before the catch-all `t/:slug/:topic_id`, but that ordering is now fragile."
+    },
+    {
+     "id": "Y13",
+     "text": "app/models/topic_user.rb:8-13, app/views/email/notification.html.erb, lib/email/message_builder.rb and app/assets/javascripts/discourse/routes/topic-from-params.js.es6: Large whitespace and style rewrites unrelated to the feature. The `tracking` scope is now mis-indented, and `var` is converted to `const` throughout topic-from-params. This adds review noise and merge-conflict risk."
+    },
+    {
+     "id": "Y14",
+     "text": "spec/components/email/message_builder_spec.rb:168-172: The only test change is passing `unsubscribe_url` so the existing spec does not fail. There are no tests for `TopicsController#unsubscribe`. Missing coverage includes the nil TopicUser case, the toggle behaviour, the slug redirect, the anonymous user, and the missing `unsubscribe_url` interpolation. There is also no test that the per-topic link appears in notification emails."
+    }
+   ],
+   "Z": [
+    {
+     "id": "Z1",
+     "text": "The unsubscribe action requires ensure_logged_in but the unsubscribe URL is embedded in notification emails - when logged-out users click the link, they are silently redirected to the homepage with no error message and no unsubscribe action taken, making the per-topic email unsubscribe feature non-functional for the most common use case"
+    },
+    {
+     "id": "Z2",
+     "text": "The unsubscribe_link i18n string now requires %{unsubscribe_url} interpolation but Email::MessageBuilder provides no default value for it - any plugin using build_email with add_unsubscribe_link: true without providing unsubscribe_url will raise I18n::MissingInterpolationArgument"
+    }
+   ]
+  }
+ }
+]

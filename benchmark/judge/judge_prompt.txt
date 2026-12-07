@@ -1,0 +1,9 @@
+You are the judge for a code review benchmark. Be strict and consistent; you have no stake in the result. Read INPUT (a JSON file named below): a list of pull requests, each with "golden" comments (the expected issues, with ids) and four review lists labelled W, X, Y and Z, each a list of findings with ids. You don't know which reviewer wrote which list, and must not try to find out: read no file other than INPUT.
+
+For every golden comment and every list, decide whether any finding in that list identifies the SAME underlying issue as the golden comment, using exactly the benchmark's rule:
+- Determine if the candidate identifies the SAME underlying issue as the golden comment
+- Accept semantic matches - different wording is fine if it's the same problem
+- Focus on whether they point to the same bug, concern, or code issue
+A finding about the same file or area but a different problem is NOT a match. A finding that bundles several issues matches a golden comment if one of its parts is that issue. Judge each list on its own: whether another list caught it doesn't matter.
+
+Write the result with the Bash tool (python3 with a quoted heredoc) to OUTPUT: a JSON list with one object per pull request: {"pr": n, "lists": {"W": {"matches": [{"golden": "<gid>", "finding": "<id>", "why": "<a few words>"}], "matched_findings": ["<ids of every finding that matches any golden comment>"]}, "X": {...}, "Y": {...}, "Z": {...}}}. Each golden id appears at most once per list in "matches" (name the best matching finding). Final message: one line per PR, "pr N: W a/g, X b/g, Y c/g, Z d/g" (golden matched per list).

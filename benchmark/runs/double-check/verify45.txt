@@ -1,0 +1,6 @@
+VERIFY
+- B1: CONFIRMED MATTERS — topics_controller.rb:105 uses find_by with no nil check, then line 107 calls tu.notification_level; a user with no TopicUser row (post_alerter.rb uses `.try` for this case) gets NoMethodError/500, and TopicView.new (topic_view.rb:31) creates no row.
+- F1: CONFIRMED MATTERS — topics_controller.rb:107-111 steps the level (above regular -> regular, else -> muted) on a GET routed at routes.rb:440-441, so any repeat request (reload, prefetch) turns a tracking/watching topic into muted.
+- F2: CONFIRMED MATTERS — unsubscribe is a GET (routes.rb:440-441), check_xhr is skipped for it (topics_controller.rb:32), and protect_from_forgery (application_controller.rb:21) doesn't cover GET; a logged-in viewer's browser loading an image/link to /t/x/123/unsubscribe changes their level without any action from them.
+- F3: CONFIRMED MINOR — server.en.yml:1855 needs %{unsubscribe_url} and message_builder.rb:88-90 builds it for any add_unsubscribe_link caller, but the only core caller (user_notifications.rb:294-295) passes both; only an outside plugin that sets the flag alone would break.
+- F4: CONFIRMED MINOR — grep of spec/ shows no spec for topics#unsubscribe and message_builder_spec.rb:171-172 only adds the option; the gap is real but missing tests alone change no behaviour.

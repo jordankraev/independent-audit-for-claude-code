@@ -1,0 +1,22 @@
+MODE: STEP
+GOAL: Add Client resource type and scopes to authorization schema (the title of this change; no build plan is available)
+OUT OF SCOPE: nothing stated
+PROJECT: <bench>/repos/pr31 (git repo, checked out at SNAPSHOT)
+BASE: b7b84d75d16e91d3f56ec527a260c53c5dd4396c
+SNAPSHOT: 1950a511026d520a7329c7b6b9ee60a4af8f8b55
+SIZE: LARGE (1004 lines, 10 files)
+DIFF: git -C <bench>/repos/pr31 diff b7b84d75d16e91d3f56ec527a260c53c5dd4396c 1950a511026d520a7329c7b6b9ee60a4af8f8b55 -- <file>
+FILES:
+M	server-spi-private/src/main/java/org/keycloak/authorization/AdminPermissionsSchema.java
+M	services/src/main/java/org/keycloak/services/resources/admin/permissions/AdminPermissions.java
+M	services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionEvaluator.java
+A	services/src/main/java/org/keycloak/services/resources/admin/permissions/ClientPermissionsV2.java
+M	services/src/main/java/org/keycloak/services/resources/admin/permissions/MgmtPermissionsV2.java
+M	tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/AbstractPermissionTest.java
+M	tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionClientTest.java
+M	tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/PermissionRESTTest.java
+M	tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/UserResourceTypeEvaluationTest.java
+M	tests/base/src/test/java/org/keycloak/tests/admin/authz/fgap/UserResourceTypePermissionTest.java
+KNOWN FINDINGS: none
+PROJECT RULES: none
+FREE CHECKS: not run for this audit (typecheck, lint, tests and build were not available); scans: nothing flagged.
