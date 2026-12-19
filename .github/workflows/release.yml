@@ -1,9 +1,12 @@
 name: release
-# Push a tag like v1.9 and this publishes the GitHub release with the skill zip and the installer.
+# Publishes the GitHub release with the skill zip and the installer. It runs on every push to main
+# and releases VERSION from build.py when no release for it exists yet (or on a pushed tag vX.Y).
 # Notes come from docs/releases/<tag>.md, or else that version's section of CHANGELOG.md.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -19,8 +22,10 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then TAG="$GITHUB_REF_NAME"
+          else TAG="v$(python3 -c 'import re;print(re.search(r"^VERSION\s*=\s*[\"\x27]([^\"\x27]+)",open("build.py").read(),re.M).group(1))')"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already released"; exit 0; fi
           notes="docs/releases/$TAG.md"
           if [ ! -f "$notes" ]; then
             v="${TAG#v}"
@@ -30,5 +35,5 @@ jobs:
           [ -s "$notes" ] || { echo "No release notes for $TAG"; exit 1; }
           title="$TAG"
           [ -f "docs/releases/$TAG.title" ] && title="$TAG: $(cat "docs/releases/$TAG.title")"
-          gh release create "$TAG" --title "$title" --notes-file "$notes" --latest \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file "$notes" --latest \
             dist/audit-skill.zip dist/audit-for-claude-code.sh
