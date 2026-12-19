@@ -6,4 +6,4 @@ regression tests. Never edit files in `dist/` or `plugins/` by hand. Scripts mus
 with macOS bash 3.2 and BSD tools (`npm run lint` checks for bash 4 features).
 
 To release: bump VERSION in build.py, add a CHANGELOG entry and `docs/releases/vX.Y.md` (plus an optional one-line `.title`),
-merge, then push the tag `vX.Y`. The release workflow publishes it with the zip and installer.
+and merge. On the push to main, the release workflow publishes vX.Y with the zip and installer (a pushed tag works too).
