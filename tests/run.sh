@@ -972,7 +972,9 @@ echo "Stop hook / setup.sh / ci.sh"
 SU="$HERE/plugins/independent-audit/skills/audit/scripts/setup.sh"; CI="$HERE/src/ci.sh"
 # The hook stays quiet in CI, and these tests run in CI too: clear those variables
 # for the hook unless a test sets HGA (its GITHUB_ACTIONS).
-stop() { printf '%s' "${1:-{\}}" | CI= GITHUB_ACTIONS="${HGA:-}" bash .claude/hooks/audit-stop.sh; }
+# The hook looks for the helpers in the home folder: give it a home with only this build's.
+mkdir -p "$W/hookhome/.claude" && ln -sfn "$HERE/src" "$W/hookhome/.claude/audit"
+stop() { printf '%s' "${1:-{\}}" | HOME="$W/hookhome" CI= GITHUB_ACTIONS="${HGA:-}" bash .claude/hooks/audit-stop.sh; }
 if command -v node >/dev/null 2>&1; then
 repo hook1; echo 'x' > a.js; commit; o="$(bash "$AU" on)"
 has "$o" "HOOK: on" && [ -x .claude/hooks/audit-stop.sh ] && grep -q audit-stop.sh .claude/settings.json \
