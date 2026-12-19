@@ -786,10 +786,10 @@ grep -q "my own skill" "$H3/.claude/skills/audit/SKILL.md.bak" 2>/dev/null && ok
 repo proj; echo ".claude/" > .gitignore; commit; mkdir -p sub/deep; cd sub/deep
 o="$(bash "$SH" --project 2>&1)"
 cd "$W/proj"
-[ "$(git ls-files .claude | wc -l | tr -d ' ')" = 10 ] && [ -z "$(git status --porcelain -- .claude)" ] \
-  && ok "--project from a subfolder with .claude ignored commits the 10 files" || bad "--project commit" "$o"
+[ "$(git ls-files .claude | wc -l | tr -d ' ')" = 15 ] && [ -z "$(git status --porcelain -- .claude)" ] \
+  && ok "--project from a subfolder with .claude ignored commits the 15 files" || bad "--project commit" "$o"
 has "$o" "audit-log.md and audit-findings.md would be gitignored" && ok "warns that the log would be ignored" || bad "ignore warning" "$o"
-[ "$(git log --oneline | wc -l | tr -d ' ')" = 3 ] && [ "$(git show --stat --format= HEAD | grep -c '|')" = 10 ] \
+[ "$(git log --oneline | wc -l | tr -d ' ')" = 3 ] && [ "$(git show --stat --format= HEAD | grep -c '|')" = 15 ] \
   && ok "the commit contains only the /audit files" || bad "commit contents" "$(git show --stat HEAD)"
 o="$(bash "$SH" --project 2>&1)"; has "$o" "Already committed" && ok "re-running --project is a no-op" || bad "rerun" "$o"
 # The installed project copy finds its own helpers.
@@ -966,6 +966,66 @@ repo auto8; printf '# P\n\n' > CLAUDE.md; cp CLAUDE.md "$W/o8"; bash "$AU" on >/
 cmp -s CLAUDE.md "$W/o8" && ok "auto off keeps a blank line the file already ended with" || bad "auto blank" "$(cat -A CLAUDE.md)"
 repo auto9; bash "$AU" on >/dev/null; o="$(bash "$AU" off)"; [ ! -e CLAUDE.md ] && ok "auto off removes a CLAUDE.md that auto on created" || bad "auto created" "$o"
 repo auto3; printf 'x\n' > real.md; ln -s real.md CLAUDE.md; o="$(bash "$AU" on)"; has "$o" "NOT CHANGED" && [ "$(cat real.md)" = x ] && ok "auto won't write through a linked CLAUDE.md" || bad "auto symlink" "$o"
+
+echo "Stop hook / setup.sh / ci.sh"
+# setup.sh copies the built skill, so it runs from the plugin build (python3 build.py).
+SU="$HERE/plugins/independent-audit/skills/audit/scripts/setup.sh"; CI="$HERE/src/ci.sh"
+# The hook stays quiet in CI, and these tests run in CI too: clear those variables
+# for the hook unless a test sets HGA (its GITHUB_ACTIONS).
+# The hook looks for the helpers in the home folder: give it a home with only this build's.
+mkdir -p "$W/hookhome/.claude" && ln -sfn "$HERE/src" "$W/hookhome/.claude/audit"
+stop() { printf '%s' "${1:-{\}}" | HOME="$W/hookhome" CI= GITHUB_ACTIONS="${HGA:-}" bash .claude/hooks/audit-stop.sh; }
+if command -v node >/dev/null 2>&1; then
+repo hook1; echo 'x' > a.js; commit; o="$(bash "$AU" on)"
+has "$o" "HOOK: on" && [ -x .claude/hooks/audit-stop.sh ] && grep -q audit-stop.sh .claude/settings.json \
+  && ok "auto on adds the Stop hook and registers it" || bad "hook on" "$o"
+! grep -q "$HERE" .claude/hooks/audit-stop.sh && ok "the committed hook holds no local path" || bad "hook path" "$(grep -n "$HERE" .claude/hooks/audit-stop.sh)"
+commit; echo 'y' >> a.js; commit
+o="$(stop)"; has "$o" '"decision":"block"' && ok "unaudited code and a new commit: the hook asks once" || bad "hook asks" "$o"
+o="$(stop)"; [ -z "$o" ] && ok "it doesn't ask twice for the same work" || bad "hook twice" "$o"
+echo 'z' >> a.js; commit
+o="$(stop '{"stop_hook_active": true}')"; [ -z "$o" ] && ok "never blocks while already continuing from a Stop hook" || bad "hook active" "$o"
+o="$(HGA=true stop)"; [ -z "$o" ] && ok "silent in CI" || bad "hook ci" "$o"
+o="$(AUDIT_AUTO=0 stop)"; [ -z "$o" ] && ok "AUDIT_AUTO=0 turns it off" || bad "hook env off" "$o"
+o="$(stop)"; has "$o" "block" && ok "a later commit asks again" || bad "hook later" "$o"
+bash "$K" ACCEPT "test" >/dev/null; echo 'body{}' > s.css; commit
+o="$(stop)"; [ -z "$o" ] && ok "only styling since the last audit: no ask" || bad "hook light" "$o"
+o="$(bash "$AU" off)"; [ ! -e .claude/hooks/audit-stop.sh ] && ! grep -qs audit-stop.sh .claude/settings.json \
+  && ok "auto off removes the hook and its registration" || bad "hook off" "$o"
+repo hook2; mkdir -p .claude; printf '{\n  "permissions": {"allow": ["Bash(npm test)"]}\n}\n' > .claude/settings.json; cp .claude/settings.json "$W/s2"
+bash "$AU" on >/dev/null; bash "$AU" off >/dev/null
+node -e 'const f=require("fs"),r=(p)=>JSON.stringify(JSON.parse(f.readFileSync(p,"utf8")));process.exit(r(process.argv[1])===r(process.argv[2])?0:1)' "$PWD/.claude/settings.json" "$W/s2" \
+  && ok "auto on/off leaves the project's own settings as they were" || bad "settings kept" "$(cat .claude/settings.json)"
+repo hook3; mkdir -p .claude; printf '{ // comment\n}\n' > .claude/settings.json
+o="$(bash "$AU" on)"; has "$o" "HOOK: not added" && [ ! -e .claude/hooks/audit-stop.sh ] && grep -q '// comment' .claude/settings.json \
+  && ok "settings that aren't plain JSON are left alone" || bad "settings jsonc" "$o"
+
+repo setup1; git remote add origin git@github.com:acme/site.git
+o="$(CLAUDE_CODE_REMOTE=true bash "$SU")"
+[ -f .github/workflows/independent-audit.yml ] && [ -f .github/audit/scripts/collect.sh ] && [ -f .github/audit/SKILL.md ] \
+  && has "$o" "secrets/actions/new" && has "$o" "GUARD: skipped" && ok "setup adds the workflow, the copy, and the steps left to do" || bad "setup" "$o"
+grep -q 'secrets.CLAUDE_CODE_OAUTH_TOKEN' .github/workflows/independent-audit.yml && ! grep -q '__SECRET\|__INPUT' .github/workflows/independent-audit.yml \
+  && ok "the workflow uses the subscription token by default" || bad "setup oauth" "$(grep -n 'secrets\.\|__' .github/workflows/independent-audit.yml)"
+bash "$SU" --api-key >/dev/null; grep -q 'anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}' .github/workflows/independent-audit.yml \
+  && ok "--api-key switches it to an API key" || bad "setup api"
+o="$(bash "$SU" status)"; has "$o" "CI: on" && has "$o" "DENY RULES: on" && has "$o" "up to date" && ok "setup status" || bad "setup status" "$o"
+echo 'mine' > .github/workflows/independent-audit.yml; o="$(bash "$SU")"; has "$o" "isn't /audit's" && [ "$(cat .github/workflows/independent-audit.yml)" = mine ] \
+  && ok "a workflow of the user's own isn't overwritten" || bad "setup foreign wf" "$o"
+rm .github/workflows/independent-audit.yml; bash "$SU" >/dev/null; o="$(bash "$SU" off)"
+[ ! -e .github ] && [ ! -e .claude/settings.json ] && [ ! -e CLAUDE.md ] && ok "setup off removes everything it added" || bad "setup off" "$o $(find .github .claude -type f 2>/dev/null)"
+
+repo ci1; mkdir -p .audit-ci; echo ".audit-ci/" >> .git/info/exclude; echo 'x=1' > a.js; commit
+AUDIT_BASE=HEAD~1 bash "$C" > .audit-ci/collect.txt 2>&1
+o="$(bash "$CI" checks .audit-ci/collect.txt)"; has "$o" "review=yes" && has "$o" "fail=no" && ok "ci checks: code to review, nothing failing" || bad "ci checks" "$o"
+echo 'nothing' > .audit-ci/goal.txt; AUDIT_BASE=HEAD bash "$C" > .audit-ci/c2.txt 2>&1
+has "$(cat .audit-ci/c2.txt)" "NOTHING_TO_AUDIT" && ok "the CI working files are never audited" || bad "ci files" "$(tail -3 .audit-ci/c2.txt)"
+o="$(bash "$CI" verdict FAIL "1 blocker")"; o2="$(CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAUDE=true bash "$CI" gate 2>&1)"; rc=$?
+[ "$rc" = 1 ] && has "$o2" "verdict FAIL" && ok "a FAIL verdict fails the check" || bad "ci gate fail" "$o2"
+bash "$CI" verdict PASS ok >/dev/null; CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAUDE=true bash "$CI" gate >/dev/null 2>&1 && ok "a PASS verdict passes" || bad "ci gate pass"
+rm -f .audit-ci/verdict.txt; o="$(CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAUDE=true REVIEW_OUTCOME=failure bash "$CI" gate 2>&1)"; rc=$?
+[ "$rc" = 1 ] && has "$o" "didn't finish" && ok "a review that didn't finish isn't counted as audited" || bad "ci gate unfinished" "$o"
+o="$(CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAUDE=false bash "$CI" gate 2>&1)" && has "$o" "review is off" && ok "without the secret, passing free checks pass" || bad "ci gate nokey" "$o"
+else echo "  skip (node not installed)"; SKIPS=$((SKIPS + 1)); fi
 
 echo
 echo "$PASS passed, $FAILS failed$([ "$SKIPS" -gt 0 ] && echo ", $SKIPS section(s) skipped")"

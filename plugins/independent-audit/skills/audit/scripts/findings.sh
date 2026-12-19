@@ -316,7 +316,7 @@ FEND
       [ "$ln" -gt 40 ] && echo "  ... +$((ln - 40)) more"
     fi
     rest="$(grep -aE '^- \[ \] ' "$F" | grep -avE -- " $t\$| found [0-9-]+\$")"
-    [ $# -gt 0 ] && rest="$(printf '%s\n' "$rest" | while IFS= read -r l; do [ -n "$l" ] || continue; id="$(printf '%s' "$l" | cut -c7-11)"; case " $* " in *" $id "*) ;; *) printf '%s\n' "$l" ;; esac; done)"
+    [ $# -gt 0 ] && rest="$(printf '%s\n' "$rest" | while IFS= read -r l; do [ -n "$l" ] || continue; id="$(printf '%s' "$l" | cut -c7-11)"; case " $* " in (*" $id "*) ;; (*) printf '%s\n' "$l" ;; esac; done)"
     n=0; [ -n "$rest" ] && n="$(printf '%s\n' "$rest" | wc -l | tr -d ' ')"
     echo "OTHER OPEN FINDINGS ($n) - from earlier audits. Don't report them, and don't count them in the verdict; if one is now fixed, list its ID under FIXED:"
   else

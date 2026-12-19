@@ -67,6 +67,7 @@ EXCL=(
   ':(exclude,glob)**/*.min.js' ':(exclude,glob)**/*.min.css' ':(exclude,glob)**/*.map'
   ':(exclude).claude/audit-log.md' ':(exclude).claude/audit-findings.md' ':(exclude).claude/audit-rules.md' ':(exclude).claude/.gitattributes'
   ':(exclude,glob).claude/skills/audit/**' ':(exclude).claude/agents/auditor.md'
+  ':(exclude,glob).github/audit/**' ':(exclude).claude/hooks/audit-stop.sh' ':(exclude,glob).audit-ci/**'
 )
 for ext in png jpg jpeg gif webp avif ico svg pdf woff woff2 ttf otf mp4 mov mp3 wav zip gz; do
   EXCL+=(":(exclude,glob)**/*.$ext")
@@ -245,7 +246,7 @@ g diff "${DIFF[@]}" --name-only "$BASE" "$SNAP" -- ':(glob)**/package-lock.json'
 # skipped unnoticed, and still scanned for secrets.
 g diff "${DIFF[@]}" --name-only "$BASE" "$SNAP" -- . ':(exclude).claude/audit-log.md' ':(exclude).claude/audit-findings.md' \
   ':(exclude).claude/audit-rules.md' ':(exclude).claude/.gitattributes' ':(exclude,glob).claude/skills/audit/**' \
-  ':(exclude).claude/agents/auditor.md' > "$TMP/everything"
+  ':(exclude).claude/agents/auditor.md' ':(exclude,glob).github/audit/**' ':(exclude).claude/hooks/audit-stop.sh' ':(exclude,glob).audit-ci/**' > "$TMP/everything"
 awk -F'\t' 'FILENAME == ARGV[1] { kept[$NF] = 1; next } !($0 in kept)' "$TMP/changed" "$TMP/everything" > "$TMP/leftout"
 NOUT="$(wc -l < "$TMP/leftout" | tr -d ' ')"
 # Nothing to review, but something changed (lockfiles, build output, media): the

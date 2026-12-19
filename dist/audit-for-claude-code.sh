@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # /audit for Claude Code (audit-for-claude-code) - an independent audit after each build step.
-# Version 1.7.
+# Version 1.8.
 #
 #   bash audit-for-claude-code.txt            install for every project on this computer
 #                                             (Claude Code desktop app or terminal)
@@ -46,7 +46,7 @@ cat > "$TMPD/SKILL.md" <<'__AUDIT_EOF__'
 ---
 name: audit
 description: Independent audit of the work done since the last audit, or of the whole project with "full". Runs the project's own typecheck/lint/tests/build and secret scans first (free), then fresh auditor agents with no chat history review the code against the plan. Use when the user types /audit, or says a build step is finished and asks to check, audit or review it.
-argument-hint: "[menu | quick | deep | full | ui | auto | report]"
+argument-hint: "[menu | quick | deep | full | ui | auto | setup | report]"
 ---
 <!-- part of /audit for Claude Code (audit-for-claude-code) -->
 
@@ -59,12 +59,12 @@ Goal: catch bugs, security holes and unfinished work — cheaply, and without th
 From the project root, find the helper scripts (first match wins) and call that folder H below. The first place is the `scripts` folder of this skill's own folder (its base directory), where the helpers come with the skill when it was uploaded to a Claude account; if `${CLAUDE_SKILL_DIR}` in the line below still shows as written rather than as a path, replace it with that base directory's path before running it.
 
 ```
-for d in "${CLAUDE_SKILL_DIR}/scripts" .claude/skills/audit/scripts ~/.claude/skills/audit/scripts ~/.claude/audit; do [ -f "$d/auto.sh" ] && echo "$d" && break; done
+for d in "${CLAUDE_SKILL_DIR}/scripts" .claude/skills/audit/scripts .github/audit/scripts ~/.claude/skills/audit/scripts ~/.claude/audit; do [ -f "$d/setup.sh" ] && echo "$d" && break; done
 ```
 
-The auditor's instructions are in the first of these that exists: `auditor.md` in this skill's own folder, `.claude/agents/auditor.md`, `~/.claude/agents/auditor.md`.
+The auditor's instructions are in the first of these that exists: `auditor.md` in this skill's own folder, `.claude/agents/auditor.md`, `.github/audit/auditor.md` (the project's copy from `/audit setup`), `~/.claude/agents/auditor.md`.
 
-If nothing is found (or only an older version without `auto.sh`): tell the user in one line to install the helpers: upload audit-skill.zip in Customize > Skills on claude.ai (it carries them, for every project and session), or on their computer run `bash audit-for-claude-code.txt` (the file from the install page). Then run a reduced audit: BASE is `HEAD` if there are uncommitted changes, otherwise `HEAD~1` (or `git hash-object -t tree /dev/null` if there is only one commit); run the project's typecheck/lint/test/build scripts yourself; give one auditor the brief from step 2 with `DIFF: git diff <BASE> -- <file>`, plus the new files that diff can't show (`git ls-files --others --exclude-standard`), to be read whole; skip the checkpoint. Full mode needs the helpers. If the auditor's instructions file is missing too, tell the general-purpose agent instead: "You are an independent, read-only auditor. Read the diff, check it meets the GOAL, then bugs, security and data safety. Every finding needs file:line and what would go wrong; never quote secret values. Reply with VERDICT (PASS, PASS_WITH_NOTES or FAIL), then BLOCKERS, FIX and NITS (minor issues, one line each)."
+If nothing is found (or only an older version without `setup.sh`): tell the user in one line to install the helpers: upload audit-skill.zip in Customize > Skills on claude.ai (it carries them, for every project and session), or on their computer run `bash audit-for-claude-code.txt` (the file from the install page). Then run a reduced audit: BASE is `HEAD` if there are uncommitted changes, otherwise `HEAD~1` (or `git hash-object -t tree /dev/null` if there is only one commit); run the project's typecheck/lint/test/build scripts yourself; give one auditor the brief from step 2 with `DIFF: git diff <BASE> -- <file>`, plus the new files that diff can't show (`git ls-files --others --exclude-standard`), to be read whole; skip the checkpoint. Full mode needs the helpers. If the auditor's instructions file is missing too, tell the general-purpose agent instead: "You are an independent, read-only auditor. Read the diff, check it meets the GOAL, then bugs, security and data safety. Every finding needs file:line and what would go wrong; never quote secret values. Reply with VERDICT (PASS, PASS_WITH_NOTES or FAIL), then BLOCKERS, FIX and NITS (minor issues, one line each)."
 
 Installed as a Claude Code plugin, the command is `/independent-audit:audit`: read `/audit` below as that.
 
@@ -72,7 +72,8 @@ Installed as a Claude Code plugin, the command is `/independent-audit:audit`: re
 |---|---|---|
 | `/audit` | Picks the right audit by itself: a recheck when the last audit's findings are waiting to be confirmed, the free quick check when only styling or text changed (.css, .md), otherwise a step audit | Any time; this is the usual one |
 | `/audit menu` | Shows the main options to choose from | When you want a different kind of audit |
-| `/audit auto` | Turns automatic audits on or off for this project: Claude runs `/audit` by itself when it finishes a step of the plan | Once per project, if you want it hands-free |
+| `/audit auto` | Turns automatic audits on or off for this project: Claude runs `/audit` by itself when it finishes a step of the plan (a CLAUDE.md block, plus a Stop hook that reminds it before it stops with unaudited work) | Part of `/audit setup`; on its own if you don't want the pull-request part |
+| `/audit setup` | Sets the project up hands-free in one go: automatic audits after each step, an audit of every pull request on GitHub (free checks, plus an AI review posted on the pull request), the push guard, and rules that stop the builder editing the audit record | Once per project, at the start; again to update it |
 | `/audit step` | Reviews only changes since the last audit | After each finished build step |
 | `/audit quick` | Free checks and scans only, no AI review. Doesn't move the checkpoint. | Small tweaks: copy, styling |
 | `/audit deep` | Step audit with a stronger model | Login, payments, user data, DB changes |
@@ -101,11 +102,17 @@ Installed as a Claude Code plugin, the command is `/independent-audit:audit`: re
   - **Deep** "Step audit on the stronger model, for login, payments, user data";
   - **Full** "The whole project, before launch or handover".
   Keep four: drop Deep when Recheck is offered. If it says NOTHING_TO_AUDIT, say so and offer **Full**, **Findings** ("List what's still open") and **Report** ("Track record, free") instead (and Recheck first if RECHECK_READY starts with yes). When Recheck isn't offered but findings are open, add why in a few plain words from RECHECK_READY. If AskUserQuestion isn't available, show the table and wait.
-- **auto** (optionally `on` or `off`): run `bash H/auto.sh status`. With no `on`/`off`, ask with AskUserQuestion: "Automatic audits are <on/off> for this project. With them on, Claude runs /audit by itself each time it finishes a step of the plan (a short block in CLAUDE.md)." Options: **Turn on** / **Turn off** (the one that changes it, first) and **Leave it**. Then run `bash H/auto.sh on` or `off` and pass on what it prints. After turning it on, say in one line: commit CLAUDE.md so browser sessions do it too; you can still say "skip the audit" for a step; small fixes and questions don't trigger it. Stop.
+- **auto** (optionally `on` or `off`): run `bash H/auto.sh status`. With no `on`/`off`, ask with AskUserQuestion: "Automatic audits are <on/off> for this project. With them on, Claude runs /audit by itself each time it finishes a step of the plan." Options: **Turn on** / **Turn off** (the one that changes it, first) and **Leave it**. Then run `bash H/auto.sh on` or `off` and pass on what it prints in plain words. It works in two layers, because neither reaches every kind of session: a short block in CLAUDE.md, which every session reads (project threads included), and a Stop hook (`.claude/hooks/audit-stop.sh`, registered in `.claude/settings.json`), which runs in Claude Code on the user's own computer, in Remote Control and in single-repository web sessions, but not in project threads. When Claude is about to stop with unaudited code since the last audit and there's a new commit or 300+ new lines since it last asked, the hook asks Claude once to run /audit if a step has just finished. It never runs an audit itself and never asks twice for the same work, so it can't trap a session. After turning it on, say in one line: commit CLAUDE.md and .claude/ so other sessions do it too; you can still say "skip the audit" for a step; small fixes and questions don't trigger it. If it says the hook wasn't added (no node), say the CLAUDE.md block still does the job. Stop.
+- **When a Stop hook message starting "Audit check:" arrives** (from the hook above): if a step of the plan has just finished, say so in one line and run `/audit` with no argument; otherwise (mid-step, a small fix, a question, or the user said to skip) end the turn without mentioning it. It's a reminder, not an order, because only you know whether the step is done.
+- **setup** (optionally `status`, `off` or `--api-key`): one-time setup for hands-free audits. Don't ask first: the user typed it. Run `bash H/setup.sh` (or `bash H/setup.sh status` / `off`). It turns automatic audits on (above); copies this skill into `.github/audit/`, so the pull-request audit and sessions without the skill use the same checks (audits skip that folder); adds `.github/workflows/independent-audit.yml`; adds deny rules to `.claude/settings.json` so the builder can't change the audit record or the pull-request audit with its file-editing tools (the helpers write those through scripts; it's a guard against quiet edits, not a lock, since a shell command still could); and on the user's own computer turns on the push guard in warn mode. Pass on its lines as a short list in plain words, then its YOUR TURN steps as they are, with the secret link. The AI review uses the user's Claude subscription (the CLAUDE_CODE_OAUTH_TOKEN secret, made with `claude setup-token`); if the user would rather use an API key, run it again with `--api-key`. Then:
+  - In a web session, whose copy of the project is thrown away, commit what it added or changed (CLAUDE.md, `.claude/settings.json`, `.claude/hooks/`, `.github/`) as one commit "audit: set up automatic audits (/audit setup)" and push it, or none of it survives. On the user's own computer, don't commit: say the files go with the next commit.
+  - Say once what the pull-request audit does: on every pull request it runs the free checks (the project's tests and build, the secret scan) and, once the secret is added, an AI review that posts its findings on the pull request and fails the check on a blocker. Drafts wait until they're ready, and pull requests from forks get the free checks only. Each run uses GitHub Actions minutes and, with the token, the user's Claude plan's usage.
+  - Running `/audit setup` again later updates the copy and the workflow to this skill's version; `/audit setup status` says when the copy is out of date.
+  Stop.
 - **accept:** don't run any checks. Run `bash H/checkpoint.sh ACCEPT "accepted without review"`, confirm in one line, stop.
 - **findings:** run `bash H/findings.sh list open` and show them grouped BLOCKER → FIX → NIT, with each ID. Add the counts from `bash H/findings.sh count accepted` and `count fixed` in one line. Stop.
 - **report:** run `bash H/findings.sh report` and show it as a short list, wording unchanged (keep its last line). If the user wants to share it, offer to make it a page. Stop.
-- **rules:** run `bash H/rules.sh list` and show it. If the user wants a rule added, write it as `[kind] rule in plain words (BLOCKER or FIX)` using a kind from the auditor's list, show it, and only after they agree run `bash H/rules.sh add "<rule>"`. To remove one, `bash H/rules.sh remove <number>`. Stop.
+- **rules:** run `bash H/rules.sh list` and show it. If the user wants a rule added, write it as `[kind] rule in plain words, because <why it matters> (BLOCKER or FIX)` using a kind from the auditor's list. The reason is what lets the auditor tell where a rule doesn't apply, so if it isn't obvious, ask the user for it in the same line as showing the rule. Show it, and only after they agree run `bash H/rules.sh add "<rule>"`. To remove one, `bash H/rules.sh remove <number>`. Stop.
 - **guard:** run `bash H/guard.sh status`, then ask with AskUserQuestion: **Warn (Recommended)** (pushes with unaudited work or open blockers show a warning), **Strict** (such pushes are stopped; `git push --no-verify` still pushes), **Off**. Run `bash H/guard.sh on`, `on --strict` or `off` and pass on what it prints. Say once that it works for pushes from this computer only (git hooks don't travel with the project, so browser sessions don't have it) and covers `git push`, not deploys made some other way. Stop.
 - **ui:** go to section 3d.
 - **recheck:** continue with `--recheck` below. If it answers NOTHING_TO_RECHECK, tell the user the reason from RECHECK_READY in plain words, then run a step audit instead.
@@ -129,6 +136,7 @@ Read the output, then apply these rules in this order:
 8. Stack checks (each is `-` when it didn't apply; "skipped (…)" is one line in the report, not a finding):
    - `DEPENDENCIES`: critical vulnerabilities → one BLOCKER, high → one FIX, kind `deps`, naming the packages; the fix is usually `npm audit fix` or updating that package.
    - `CLOUDFLARE`: each problem listed → a NIT, kind `config`.
+   - **Weakened tests** (not a collect.sh line; run it yourself, free, in every mode but quick): read the diff since BASE of changed test files (paths containing `test`, `spec` or `__tests__`, and snapshot files). Each place where the change deleted a test, added `.skip`, `.only`, `xit` or `@skip`, loosened an assertion (an exact value replaced by `toBeTruthy`, `any` or a wider range, or an `expect` removed), or updated a snapshot alongside code changes → a FIX, kind `other`, at its file:line, summary starting "Test weakened:". Builders do this to get checks green, and it hides exactly the bugs the checks exist to catch. When the GOAL removes or changes that behaviour on purpose, it isn't a finding.
    - `SUPABASE`: when the schema changed or the mode is full or deep, and a Supabase tool for security advisors is available in this session, run it (security advisors) for the project named. If it says "project unknown", list the projects through the connector and ask the user which one, once per audit. ERROR level → BLOCKER (kind `auth-check` for missing row-level security or policies, `config` otherwise), WARN → FIX, INFO → ignore. If no such tool is available or it can't reach the project, one line: "Supabase security advisors: not checked (connect the Supabase connector to include them)." Advisors report the live database, not the code, so say so next to those findings.
 9. `LEFT OUT` → changed files that weren't put up for review as build output, lockfiles, media or minified code. If any is real source code (for example a `build/` folder of scripts rather than generated output), it must be reviewed: add it to the brief's FILES (in a full audit, to an area). With `STATUS: DEPS_ONLY`, that means a review of those files instead of rule 10: a step audit (sections 2 and 3a), or in a recheck a recheck auditor with them as FILES.
 10. Mode **quick**, or `STATUS: DEPS_ONLY` (no code changed: only lockfiles, build output, media or minified files) → first record the findings as in section 4 (secrets, env files, failing checks, stack findings; one that `findings.sh add` answers "accepted earlier" for doesn't count). Verdict FAIL if a secret, a failing check or a stack-check BLOCKER is left, NOTES if there are env files, leftovers, known-failing checks or other stack findings, otherwise PASS. Quick: run `bash H/checkpoint.sh QUICK "<verdict>: <summary>"`; quick never moves the checkpoint, so the next step audit still reviews this code. DEPS_ONLY: run `bash H/checkpoint.sh <PASS|NOTES|FAIL> "packages: <summary>"`. DEPS_ONLY in a **recheck**: no code changed, so the only finding a check can confirm fixed is a `deps` one recorded from the DEPENDENCIES line (rule 8; not one an auditor reported), after `npm audit fix`: only when DEPENDENCIES actually ran (it shows counts, not `-` or "skipped") and shows 0 at that finding's level (0 critical for a BLOCKER, 0 critical and 0 high for a FIX), mark it `bash H/findings.sh set fixed <ID>`. Never mark a secret finding fixed this way: the scan reads only changed lines, so a key still in the code isn't seen. If `bash H/findings.sh brief <RECHECK_OF>` still lists any finding to recheck, report the checks and scans, say those findings aren't fixed yet, and log nothing. Only when none is left, log `bash H/checkpoint.sh <PASS|NOTES|FAIL> "recheck: packages: <summary>"`. Report, end with a "Next:" line (section 4), and stop.
@@ -213,7 +221,7 @@ Then run `bash H/checkpoint.sh <PASS|NOTES|FAIL> "<summary, max 12 words>"` (PAS
 
 - A step or deep audit changed pages, styles or components (`.html`, `.css`, `.scss`, `.tsx`, `.jsx`, `.vue`, `.svelte`, `.astro` files) → end with one line suggesting `/audit ui`.
 - PASS → one line, then the Next: line, done.
-- **End every audit with one "Next:" line** in plain words, after any tip, e.g. "Next: carry on building; the next /audit covers your next step." / "Next: 3 findings to fix, answer above." / "Next: run /audit full before launch." When this audit was picked because FIRST_AUDIT was yes, and only if `bash H/auto.sh status` says off, add: "Tip: /audit auto runs this by itself after each step." Quick and package-only audits (rule 10 in section 1) end with the Next: line too.
+- **End every audit with one "Next:" line** in plain words, after any tip, e.g. "Next: carry on building; the next /audit covers your next step." / "Next: 3 findings to fix, answer above." / "Next: run /audit full before launch." When this audit was picked because FIRST_AUDIT was yes, and only if `bash H/auto.sh status` says off, add: "Tip: /audit setup makes this run by itself after each step and on every pull request." Quick and package-only audits (rule 10 in section 1) end with the Next: line too.
 - PASS_WITH_NOTES / FAIL → list the findings, then plan the fixing and ask **one** question. **Do not change any code until the user answers.** Count the open findings this audit reported (with the NITs only if they'd be fixed too):
   - **8 or fewer:** one stage. Ask with AskUserQuestion: "Fix them now? Afterwards a separate auditor checks the fixes." Options: **Fix all (Recommended)**; **Blockers and fixes only, leave the nits** (only when there are NITs as well; the NITs are then marked accepted with `findings.sh set accepted <IDs> -- "left as nits"`, so later audits don't spend a review on them); **Not now**.
   - **More than 8:** split them into stages of at most 8, so each fix stays small and each check sharp: blockers first (security and data loss before the rest), then fixes grouped by part of the app in the order things depend on each other (database and data, then server and API, then pages and components), nits last. At most 5 stages in a round; anything beyond waits for the next `/audit`. Show the plan in one line, e.g. "1. Blockers (3) · 2. Database and API (7) · 3. Pages (6) · 4. Nits (5)", and ask: "Fix in <n> stages? Each stage is checked by a separate auditor before the next one starts." Options: **Fix in stages (Recommended)**; **Blockers and fixes only, leave the nits** (as above; the nits' stage is dropped); **Not now**.
@@ -232,9 +240,22 @@ Then run `bash H/checkpoint.sh <PASS|NOTES|FAIL> "<summary, max 12 words>"` (PAS
   - **Not now / "later":** they stay open, and the next `/audit` checks them again (a recheck first; if there's new work too, it continues with a step audit in the same run).
 - Findings the user decides to leave ("leave it", "ignore", "won't fix"): `bash H/findings.sh set accepted <IDs> -- "<their reason, in their words>"`, so they're never reported again. If that leaves a FAIL with nothing open, say that the next `/audit` reviews only what changed since and moves the checkpoint.
 
-**Rule tips, not questions.** After recording, run `bash H/rules.sh suggest`: each line is a kind of finding seen twice or more that no rule covers yet. Only if this audit recorded a new finding of one of those kinds, draft a rule for the most frequent such kind from those findings (`bash H/findings.sh list all`) and end the report with one line: "Tip: this is the <n>th <kind> finding. Say 'add the rule' and every audit will check: <draft rule>". Don't wait for an answer. If the user later says to add it → `bash H/rules.sh add "<rule>"`; if they say never → `bash H/rules.sh decline <kind>`. After a full audit with no rules yet, the tip line is instead: "Tip: say 'draft rules' and I'll suggest 3–6 project rules from the plan and this audit" (add only the ones the user approves).
+**Rule tips, not questions.** After recording, run `bash H/rules.sh suggest`: each line is a kind of finding seen twice or more that no rule covers yet. Only if this audit recorded a new finding of one of those kinds, draft a rule, with a "because …" reason taken from those findings, for the most frequent such kind (`bash H/findings.sh list all`) and end the report with one line: "Tip: this is the <n>th <kind> finding. Say 'add the rule' and every audit will check: <draft rule>". Don't wait for an answer. If the user later says to add it → `bash H/rules.sh add "<rule>"`; if they say never → `bash H/rules.sh decline <kind>`. After a full audit with no rules yet, the tip line is instead: "Tip: say 'draft rules' and I'll suggest 3–6 project rules from the plan and this audit" (add only the ones the user approves).
 
 Never: edit code while an audit is running (fixing comes after it's logged, and only when the user says), or re-run an auditor to get a better verdict.
+
+## 5. CI mode (the pull-request audit)
+
+`.github/workflows/independent-audit.yml` runs this section on GitHub with nobody to answer, so it never asks, never fixes and never edits files. Its prompt gives AUDIT_BASE (where the pull request branched off), the free-check output file and the goal file.
+
+1. H is `.github/audit/scripts`; the auditor's instructions are `.github/audit/auditor.md`. The free checks have already run: read their output from the file named and don't run collect.sh again. Apply section 1's rules to it with these changes, because nobody can answer: rule 3 doesn't apply; rule 5 never asks (checks that fail mean FAIL, and the workflow normally stops before the review then); skip the Supabase advisors and the UI check (no connectors or browser here); run the modern web scan and the weakened-tests check as usual.
+2. Write the brief (section 2) with MODE STEP. GOAL is the goal file (the pull request's title and description), plus the matching step of the build plan if the repository has one. KNOWN FINDINGS from `bash H/findings.sh brief` and PROJECT RULES from `bash H/rules.sh brief`, so findings the user accepted stay accepted here too.
+3. Review as in section 3a, with the same model rules (pass Opus as the Agent tool's model for auth, payments, personal data, migrations or LARGE), then the double-check in 3c. Never ask about size: over ~2500 lines, review anyway and say in the comment that smaller pull requests get sharper reviews. Never re-run an auditor for a better verdict.
+4. Never run checkpoint.sh, `findings.sh add`, `set`, `retag` or `carry`, or `rules.sh add`, and don't edit files: this checkout is thrown away, and the audit record belongs to the builder's own sessions.
+5. Post on the pull request, never quoting a secret's value (file:line only):
+   - Each BLOCKER and FIX at a file:line inside the pull request's diff gets one inline comment through `mcp__github_inline_comment__create_inline_comment`: the severity, what would go wrong, and the fix in one line.
+   - One summary comment, which replaces the previous run's: write it with the Write tool to `.audit-ci/comment.md`, then run `bash H/ci.sh comment .audit-ci/comment.md`. First line: the verdict in bold. Then one line on the size and what was checked; the findings ranked BLOCKER → FIX → NIT (at most 3 NITs), each with file:line; the free-check lines that matter (checks that fail, possible secrets, dependencies); then NOT COVERED, dropped-after-double-check and skipped checks, one line each. When there are findings, end with: "Fix these in a Claude session; the next /audit there reviews the fixes."
+6. Record the verdict last, decided as in section 4: `bash H/ci.sh verdict <PASS|NOTES|FAIL> "<summary, max 12 words>"`. FAIL fails the pull request's check.
 __AUDIT_EOF__
 cat > "$TMPD/collect.sh" <<'__AUDIT_EOF__'
 #!/usr/bin/env bash
@@ -306,6 +327,7 @@ EXCL=(
   ':(exclude,glob)**/*.min.js' ':(exclude,glob)**/*.min.css' ':(exclude,glob)**/*.map'
   ':(exclude).claude/audit-log.md' ':(exclude).claude/audit-findings.md' ':(exclude).claude/audit-rules.md' ':(exclude).claude/.gitattributes'
   ':(exclude,glob).claude/skills/audit/**' ':(exclude).claude/agents/auditor.md'
+  ':(exclude,glob).github/audit/**' ':(exclude).claude/hooks/audit-stop.sh' ':(exclude,glob).audit-ci/**'
 )
 for ext in png jpg jpeg gif webp avif ico svg pdf woff woff2 ttf otf mp4 mov mp3 wav zip gz; do
   EXCL+=(":(exclude,glob)**/*.$ext")
@@ -484,7 +506,7 @@ g diff "${DIFF[@]}" --name-only "$BASE" "$SNAP" -- ':(glob)**/package-lock.json'
 # skipped unnoticed, and still scanned for secrets.
 g diff "${DIFF[@]}" --name-only "$BASE" "$SNAP" -- . ':(exclude).claude/audit-log.md' ':(exclude).claude/audit-findings.md' \
   ':(exclude).claude/audit-rules.md' ':(exclude).claude/.gitattributes' ':(exclude,glob).claude/skills/audit/**' \
-  ':(exclude).claude/agents/auditor.md' > "$TMP/everything"
+  ':(exclude).claude/agents/auditor.md' ':(exclude,glob).github/audit/**' ':(exclude).claude/hooks/audit-stop.sh' ':(exclude,glob).audit-ci/**' > "$TMP/everything"
 awk -F'\t' 'FILENAME == ARGV[1] { kept[$NF] = 1; next } !($0 in kept)' "$TMP/changed" "$TMP/everything" > "$TMP/leftout"
 NOUT="$(wc -l < "$TMP/leftout" | tr -d ' ')"
 # Nothing to review, but something changed (lockfiles, build output, media): the
@@ -1358,7 +1380,7 @@ FEND
       [ "$ln" -gt 40 ] && echo "  ... +$((ln - 40)) more"
     fi
     rest="$(grep -aE '^- \[ \] ' "$F" | grep -avE -- " $t\$| found [0-9-]+\$")"
-    [ $# -gt 0 ] && rest="$(printf '%s\n' "$rest" | while IFS= read -r l; do [ -n "$l" ] || continue; id="$(printf '%s' "$l" | cut -c7-11)"; case " $* " in *" $id "*) ;; *) printf '%s\n' "$l" ;; esac; done)"
+    [ $# -gt 0 ] && rest="$(printf '%s\n' "$rest" | while IFS= read -r l; do [ -n "$l" ] || continue; id="$(printf '%s' "$l" | cut -c7-11)"; case " $* " in (*" $id "*) ;; (*) printf '%s\n' "$l" ;; esac; done)"
     n=0; [ -n "$rest" ] && n="$(printf '%s\n' "$rest" | wc -l | tr -d ' ')"
     echo "OTHER OPEN FINDINGS ($n) - from earlier audits. Don't report them, and don't count them in the verdict; if one is now fixed, list its ID under FIXED:"
   else
@@ -1610,7 +1632,7 @@ cd "$ROOT" || exit 2
 case "$HERE" in
   */.claude/plugins/*)
     if [ "${1:-}" = on ]; then
-      G="$(git rev-parse --git-common-dir)"; case "$G" in /*) ;; *) G="$ROOT/$G" ;; esac
+      G="$(git rev-parse --git-common-dir)"; case "$G" in (/*) ;; (*) G="$ROOT/$G" ;; esac
       if mkdir -p "$G/audit-guard" && cp "$HERE/guard.sh" "$HERE/collect.sh" "$G/audit-guard/"; then
         HERE="$(cd "$G/audit-guard" && pwd)"
       fi
@@ -1713,7 +1735,7 @@ on() {
 off() {
   D="$(hooks_dir)"
   git config --unset audit.guard 2>/dev/null || true
-  G="$(git rev-parse --git-common-dir)"; case "$G" in /*) ;; *) G="$ROOT/$G" ;; esac
+  G="$(git rev-parse --git-common-dir)"; case "$G" in (/*) ;; (*) G="$ROOT/$G" ;; esac
   rm -rf "$G/audit-guard"   # the copy a plugin install keeps (see above)
   if [ -z "$D" ]; then echo "Guard setting removed. Also remove the guard line from this project's own pre-push hook."; return 0; fi
   H="$D/pre-push"
@@ -2573,16 +2595,23 @@ cat > "$TMPD/auto.sh" <<'__AUDIT_EOF__'
 #!/usr/bin/env bash
 # audit/auto.sh - part of /audit for Claude Code (audit-for-claude-code).
 #
-# Turns automatic audits on or off for this project. "on" adds a short marked
-# block to CLAUDE.md at the project root (created if missing), so Claude runs
-# /audit by itself when it finishes a step of the build plan. Commit CLAUDE.md
-# with your work and it applies in every session, browser sessions included.
+# Turns automatic audits on or off for this project, in two layers:
+#  1. a short marked block in CLAUDE.md at the project root (created if missing),
+#     so Claude runs /audit by itself when it finishes a step of the build plan.
+#     It works everywhere CLAUDE.md is read, project threads included.
+#  2. a Stop hook (.claude/hooks/audit-stop.sh, registered in .claude/settings.json)
+#     that reminds Claude when it is about to stop with unaudited work, so the
+#     audit isn't forgotten in a long session. Hooks run in Claude Code on your
+#     computer, in Remote Control and in single-repository web sessions; project
+#     threads don't run repository hooks, so there layer 1 does the job alone.
+# Commit CLAUDE.md and .claude/ with your work so every session has them.
 #
 # Usage:
 #   auto.sh status    on or off
-#   auto.sh on        add the block (does nothing if it's already there)
-#   auto.sh off       remove the block, leaving the rest of CLAUDE.md as it was
-# Works with macOS bash 3.2 and Linux.
+#   auto.sh on        add both (does nothing for a part that's already there)
+#   auto.sh off       remove both, leaving the rest of CLAUDE.md and settings as they were
+# Works with macOS bash 3.2 and Linux. The hook part needs node; without it,
+# only the CLAUDE.md block is added and it says so.
 set -u
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not a git repo"; exit 2; }
@@ -2591,7 +2620,12 @@ F="CLAUDE.md"
 TAG="<!-- audit:auto"
 END="<!-- /audit:auto -->"
 
-usage() { sed -n "9,12p" "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+HOOK=".claude/hooks/audit-stop.sh"
+SETTINGS=".claude/settings.json"
+HOOK_CMD='bash "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/audit-stop.sh"'
+
+usage() { sed -n "16,18p" "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # The block's state: on (both markers on lines of their own; trailing spaces
 # or a Windows line ending allowed), off (no start marker at the start of a
@@ -2607,13 +2641,57 @@ state() {
 broken() { echo "NOT CHANGED: CLAUDE.md has the start of the audit block but not its end (<!-- /audit:auto -->), so its instruction may still be active. Remove the block by hand, then try again."; exit 1; }
 is_on() { [ "$(state)" = on ]; }
 
+# The Stop hook: on when it's registered in .claude/settings.json and its script exists.
+have_node() { command -v node >/dev/null 2>&1; }
+hook_state() {
+  have_node || { echo unknown; return; }
+  r="$(node "$HERE/settings.mjs" "$SETTINGS" hook-status 2>/dev/null)"
+  if [ "$r" = on ] && [ -f "$HOOK" ]; then echo on; elif [ "$r" = on ]; then echo broken; else echo off; fi
+}
+hook_on() {
+  have_node || { echo "HOOK: not added (node isn't installed here); the CLAUDE.md block still asks for audits"; return 0; }
+  if [ -L "$HOOK" ] || [ -L "$SETTINGS" ]; then echo "HOOK: not added ($HOOK or $SETTINGS is a link)"; return 0; fi
+  mkdir -p .claude/hooks || return 0
+  # Remember where these helpers are, for sessions that don't find them elsewhere.
+  # Only a path inside the project, written relative to it: the hook script is
+  # committed, and a local home path must not end up in a (possibly public) repo.
+  hint=""
+  case "$HERE" in "$ROOT"/*) hint="${HERE#"$ROOT"/}" ;; esac
+  esc="$(printf '%s' "$hint" | sed 's/[&|\\]/\\&/g')"
+  if ! sed "s|__AUDIT_HELPERS__|$esc|" "$HERE/stophook.sh" > "$HOOK" || [ ! -s "$HOOK" ]; then
+    rm -f "$HOOK"; echo "HOOK: not added (couldn't write $HOOK)"; return 0
+  fi
+  chmod +x "$HOOK"
+  r="$(node "$HERE/settings.mjs" "$SETTINGS" hook-add "$HOOK_CMD" 2>&1)"; rc=$?
+  if [ "$rc" != 0 ]; then echo "HOOK: not added: ${r:-settings.mjs failed}"; rm -f "$HOOK"; return 0; fi
+  echo "HOOK: on (Stop hook in $SETTINGS)"
+}
+hook_off() {
+  have_node || { [ -f "$HOOK" ] && echo "HOOK: node isn't installed, so remove the audit-stop.sh entry from $SETTINGS by hand"; return 0; }
+  r="$(node "$HERE/settings.mjs" "$SETTINGS" hook-remove)"; rc=$?
+  if [ "$rc" = 2 ]; then echo "HOOK: not removed: $r"; return 0; fi
+  rm -f "$HOOK"; rmdir .claude/hooks .claude 2>/dev/null
+  [ "$r" = removed ] && echo "HOOK: off (removed from $SETTINGS)"
+  return 0
+}
+hook_word() {
+  case "$(hook_state)" in
+    on) echo "with the Stop hook" ;; broken) echo "Stop hook registered but its script is missing: run /audit auto on again" ;;
+    unknown) echo "Stop hook not checked: node isn't installed" ;; *) echo "CLAUDE.md block only, no Stop hook" ;;
+  esac
+}
+
 case "${1:-}" in
   status)
-    case "$(state)" in on) echo "AUTO: on" ;; off) echo "AUTO: off" ;;
+    case "$(state)" in on) echo "AUTO: on ($(hook_word))" ;;
+      off) case "$(hook_state)" in
+             on) echo "AUTO: partly on (Stop hook only; /audit auto on adds the CLAUDE.md block)" ;;
+             broken) echo "AUTO: partly on (a Stop hook is registered but its script is missing; /audit auto off removes it)" ;;
+             *) echo "AUTO: off" ;; esac ;;
       *) echo "AUTO: broken (the audit block in CLAUDE.md has lost its end marker; remove it by hand)" ;; esac ;;
   on)
     [ "$(state)" = broken ] && broken
-    if is_on; then echo "AUTO: already on (CLAUDE.md)"; exit 0; fi
+    if is_on; then echo "AUTO: already on (CLAUDE.md)"; [ "$(hook_state)" = on ] || hook_on; exit 0; fi
     if [ -L "$F" ]; then echo "NOT CHANGED: CLAUDE.md is a link; add the lines yourself"; exit 1; fi
     # Remember what "on" adds besides the block (a newline at the end, a blank
     # line before it, the file itself), so "off" takes away exactly that.
@@ -2629,10 +2707,11 @@ case "${1:-}" in
       printf '%s\n' "When you finish a step of the build plan (a feature or task that is done, not a small fix, a question or an experiment), run the audit skill (/audit) before starting the next step, and tell the user in one line that you are doing so. If the user says to skip it, skip it for that step."
       printf '%s\n' "$END"
     } >> "$F"
-    echo "AUTO: on (added to CLAUDE.md)" ;;
+    echo "AUTO: on (added to CLAUDE.md)"
+    hook_on ;;
   off)
     [ "$(state)" = broken ] && broken
-    if ! is_on; then echo "AUTO: already off"; exit 0; fi
+    if ! is_on; then echo "AUTO: already off"; hook_off; exit 0; fi
     if [ -L "$F" ]; then echo "NOT CHANGED: CLAUDE.md is a link; remove the lines yourself"; exit 1; fi
     tmp="$(mktemp)" || exit 2
     # Prints the file without the block (and without what "on" added around it).
@@ -2657,11 +2736,579 @@ case "${1:-}" in
     if [ "$rc" = 3 ]; then rm -f "$tmp"; echo "NOT CHANGED: the end of the audit block in CLAUDE.md is missing; remove it yourself"; exit 1; fi
     if [ "$rc" = 4 ]; then
       rm -f "$tmp"; rm -f "$F" 2>/dev/null || : > "$F"
-      echo "AUTO: off (removed CLAUDE.md, which only held the audit block)"; exit 0
+      echo "AUTO: off (removed CLAUDE.md, which only held the audit block)"; hook_off; exit 0
     fi
     [ "$rc" = 0 ] || { rm -f "$tmp"; exit 2; }
     cat "$tmp" > "$F"; rm -f "$tmp"
-    echo "AUTO: off (removed from CLAUDE.md)" ;;
+    echo "AUTO: off (removed from CLAUDE.md)"
+    hook_off ;;
+  *) usage ;;
+esac
+__AUDIT_EOF__
+cat > "$TMPD/stophook.sh" <<'__AUDIT_EOF__'
+#!/usr/bin/env bash
+# audit/stophook.sh - part of /audit for Claude Code (audit-for-claude-code).
+#
+# A Claude Code Stop hook. "/audit auto on" copies it to .claude/hooks/audit-stop.sh
+# and registers it in .claude/settings.json; "/audit auto off" removes both.
+#
+# When Claude is about to end its turn and there is unaudited code since the
+# last audit, it asks Claude, once, to run /audit if a step of the plan has just
+# finished. Claude still decides: in the middle of a step, after a small fix or
+# a question, or when the user said to skip, it simply stops. The hook never
+# runs an audit itself, never asks twice for the same work, and stays silent
+# when anything it needs is missing, so it can't get in the way of building.
+#
+# It asks when there is code (not only styling or text) since the last audit
+# and either a new commit was made since it last asked, or the unaudited work
+# grew by AUDIT_AUTO_LINES lines (default 300) since it last asked.
+# Env: AUDIT_AUTO=0         off for this session
+#      AUDIT_AUTO_LINES=n   the growth that counts as a step without a commit
+# Works with macOS bash 3.2 and Linux.
+set -u
+
+IN="$(cat 2>/dev/null || true)"
+case "${AUDIT_AUTO:-1}" in 0|off|no|false) exit 0 ;; esac
+# Never inside CI (the pull-request audit runs Claude Code in the checkout too).
+[ "${GITHUB_ACTIONS:-}" = true ] || [ "${CI:-}" = true ] && exit 0
+# Claude is already carrying on because of a Stop hook: never block twice in a row.
+printf '%s' "$IN" | tr -d '\n' | grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true' && exit 0
+
+[ -n "${CLAUDE_PROJECT_DIR:-}" ] && cd "$CLAUDE_PROJECT_DIR" 2>/dev/null
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$ROOT" || exit 0
+
+# A merge, rebase or cherry-pick in progress is not the end of a step.
+for x in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD; do [ -f "$(git rev-parse --git-path "$x")" ] && exit 0; done
+for x in rebase-merge rebase-apply; do [ -d "$(git rev-parse --git-path "$x")" ] && exit 0; done
+
+# The helpers: the project's own copy (from /audit setup), then the usual
+# places, then the project-relative folder that installed it (filled in by auto.sh
+# only when the helpers live inside the project, so no local path gets committed).
+H=""
+for d in .github/audit/scripts .claude/skills/audit/scripts "$HOME/.claude/skills/audit/scripts" \
+         "$HOME/.claude/audit" "$HOME"/.claude/skills/synced/*/audit/scripts \
+         "$HOME"/.claude/plugins/cache/*/independent-audit/*/skills/audit/scripts "__AUDIT_HELPERS__"; do
+  [ -f "$d/collect.sh" ] && { H="$d"; break; }
+done
+[ -n "$H" ] || exit 0
+
+OUT="$(bash "$H/collect.sh" --scope 2>/dev/null)" || exit 0
+val() { printf '%s\n' "$OUT" | sed -n "s/^$1: //p" | head -n 1; }
+case "$(val STATUS)" in "") ;; *) exit 0 ;; esac          # nothing to audit, or not ready
+[ "$(val CHANGE_KIND)" = code ] || exit 0                   # only styling or text changed
+BASE="$(val BASE | cut -d' ' -f1)"; [ -n "$BASE" ] || exit 0
+SIZE="$(val SIZE)"                                          # e.g. MEDIUM (240 lines, 6 files)
+case "$SIZE" in "NO CODE"*) exit 0 ;; esac                  # only lockfiles, build output, media
+LINES="$(printf '%s' "$SIZE" | sed -n 's/.*(\([0-9][0-9]*\) lines.*/\1/p')"; LINES="${LINES:-0}"
+
+# An audit that ran after every change listed here (a failed audit waiting for
+# its fixes, or one that just finished) already covers this work.
+LOG=".claude/audit-log.md"
+if [ -f "$LOG" ]; then
+  newer=""
+  while IFS= read -r f; do
+    [ -n "$f" ] && [ -f "$f" ] && [ "$f" -nt "$LOG" ] && { newer=1; break; }
+  done <<EOF
+$( { git diff --name-only "$BASE" -- . 2>/dev/null; git ls-files -o --exclude-standard 2>/dev/null; } | grep -v '^\.claude/audit-' )
+EOF
+  [ -n "$newer" ] || exit 0
+fi
+
+HEAD_NOW="$(git rev-parse -q --verify HEAD 2>/dev/null || echo none)"
+COMMITS=0
+[ "$HEAD_NOW" != none ] && COMMITS="$(git rev-list --count "$BASE..HEAD" 2>/dev/null || echo 0)"
+
+STATE="$(git rev-parse --git-path audit-autostop)"
+L_BASE=""; L_HEAD=""; L_LINES=0
+[ -f "$STATE" ] && read -r L_BASE L_HEAD L_LINES < "$STATE" 2>/dev/null
+[ "$L_BASE" = "$BASE" ] || { L_HEAD=""; L_LINES=0; }
+case "$L_LINES" in ''|*[!0-9]*) L_LINES=0 ;; esac
+LIM="${AUDIT_AUTO_LINES:-300}"; case "$LIM" in ''|*[!0-9]*) LIM=300 ;; esac
+
+ASK=""
+[ "$COMMITS" -gt 0 ] && [ "$HEAD_NOW" != "$L_HEAD" ] && ASK=1
+[ "$LINES" -ge "$LIM" ] && [ "$LINES" -ge $((L_LINES + LIM)) ] && ASK=1
+[ -n "$ASK" ] || exit 0
+
+printf '%s %s %s\n' "$BASE" "$HEAD_NOW" "$LINES" > "$STATE" 2>/dev/null
+
+WHAT="$SIZE"
+[ "$COMMITS" -gt 0 ] && WHAT="$WHAT, $COMMITS new commit(s)"
+WHAT="$(printf '%s' "$WHAT" | tr -d '"\\')"
+printf '{"decision":"block","reason":"%s"}\n' "Audit check: there is unaudited work since the last audit ($WHAT). If you have just finished a step of the build plan (a feature or task that is done), tell the user in one line that you are running the audit, then run the audit skill (/audit). If you are in the middle of a step, made only a small fix, answered a question, or the user said to skip the audit, end your turn as you were about to; this check won't ask again for the same work."
+exit 0
+__AUDIT_EOF__
+cat > "$TMPD/settings.mjs" <<'__AUDIT_EOF__'
+#!/usr/bin/env node
+// audit/settings.mjs - part of /audit for Claude Code (audit-for-claude-code).
+//
+// Adds or removes /audit's own entries in a Claude Code settings file
+// (.claude/settings.json), leaving everything else in it as it was.
+//
+// Usage:
+//   node settings.mjs <file> hook-status            on | off
+//   node settings.mjs <file> hook-add "<command>"   register the Stop hook
+//   node settings.mjs <file> hook-remove            remove it
+//   node settings.mjs <file> deny-status <rule>...  on (all present) | off
+//   node settings.mjs <file> deny-add <rule>...     add permission deny rules
+//   node settings.mjs <file> deny-remove <rule>...  remove them
+// /audit's hook is recognised by "audit-stop.sh" in its command.
+// Exit codes: 0 done, 1 bad usage, 2 the file isn't plain JSON (not changed).
+import fs from "node:fs";
+import path from "node:path";
+
+const [file, cmd, ...rest] = process.argv.slice(2);
+if (!file || !cmd) { console.log("usage: settings.mjs <file> <hook-status|hook-add|hook-remove|deny-status|deny-add|deny-remove> ..."); process.exit(1); }
+const MARK = "audit-stop.sh";
+
+let data = {};
+let existed = false;
+if (fs.existsSync(file)) {
+  existed = true;
+  const text = fs.readFileSync(file, "utf8");
+  if (text.trim() !== "") {
+    try { data = JSON.parse(text); }
+    catch { console.log(`NOT CHANGED: ${file} isn't plain JSON (comments or a typo?), so it was left alone.`); process.exit(2); }
+  }
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    console.log(`NOT CHANGED: ${file} doesn't hold a JSON object.`); process.exit(2);
+  }
+}
+
+const save = () => {
+  // Drop containers this script emptied, so "off" leaves the file tidy.
+  if (data.hooks && Array.isArray(data.hooks.Stop) && data.hooks.Stop.length === 0) delete data.hooks.Stop;
+  if (data.hooks && Object.keys(data.hooks).length === 0) delete data.hooks;
+  if (data.permissions && Array.isArray(data.permissions.deny) && data.permissions.deny.length === 0) delete data.permissions.deny;
+  if (data.permissions && Object.keys(data.permissions).length === 0) delete data.permissions;
+  // Nothing left (the file only ever held /audit's entries): remove it.
+  if (Object.keys(data).length === 0) { if (existed) fs.unlinkSync(file); return; }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+};
+
+const isOurs = (h) => h && typeof h.command === "string" && h.command.includes(MARK);
+const stopGroups = () => (data.hooks && Array.isArray(data.hooks.Stop)) ? data.hooks.Stop : [];
+const hookOn = () => stopGroups().some((g) => Array.isArray(g?.hooks) && g.hooks.some(isOurs));
+
+switch (cmd) {
+  case "hook-status":
+    console.log(hookOn() ? "on" : "off"); break;
+  case "hook-add": {
+    const command = rest[0];
+    if (!command) { console.log("usage: hook-add \"<command>\""); process.exit(1); }
+    if (hookOn()) { console.log("already on"); break; }
+    data.hooks = (data.hooks && typeof data.hooks === "object") ? data.hooks : {};
+    data.hooks.Stop = Array.isArray(data.hooks.Stop) ? data.hooks.Stop : [];
+    data.hooks.Stop.push({ hooks: [{ type: "command", command, timeout: 60 }] });
+    save(); console.log("added"); break;
+  }
+  case "hook-remove": {
+    if (!hookOn()) { console.log("already off"); break; }
+    data.hooks.Stop = stopGroups()
+      .map((g) => (Array.isArray(g?.hooks) ? { ...g, hooks: g.hooks.filter((h) => !isOurs(h)) } : g))
+      .filter((g) => !Array.isArray(g?.hooks) || g.hooks.length > 0);
+    save(); console.log("removed"); break;
+  }
+  case "deny-status": {
+    const deny = data.permissions?.deny ?? [];
+    console.log(rest.length && rest.every((r) => deny.includes(r)) ? "on" : "off"); break;
+  }
+  case "deny-add": {
+    data.permissions = (data.permissions && typeof data.permissions === "object") ? data.permissions : {};
+    data.permissions.deny = Array.isArray(data.permissions.deny) ? data.permissions.deny : [];
+    let n = 0;
+    for (const r of rest) if (!data.permissions.deny.includes(r)) { data.permissions.deny.push(r); n++; }
+    if (n) save();
+    console.log(n ? `added ${n}` : "already there"); break;
+  }
+  case "deny-remove": {
+    const deny = data.permissions?.deny;
+    if (!Array.isArray(deny)) { console.log("already gone"); break; }
+    const before = deny.length;
+    data.permissions.deny = deny.filter((r) => !rest.includes(r));
+    const n = before - data.permissions.deny.length;
+    if (n) save();
+    console.log(n ? `removed ${n}` : "already gone"); break;
+  }
+  default:
+    console.log(`unknown command: ${cmd}`); process.exit(1);
+}
+__AUDIT_EOF__
+cat > "$TMPD/ci.sh" <<'__AUDIT_EOF__'
+#!/usr/bin/env bash
+# audit/ci.sh - part of /audit for Claude Code (audit-for-claude-code).
+#
+# The pull-request side of /audit: used by .github/workflows/independent-audit.yml, which
+# /audit setup adds. Runs on GitHub's runner, never on your computer.
+#
+# Usage:
+#   ci.sh checks <collect output>   read the free checks; prints key=value lines for
+#                                   $GITHUB_OUTPUT (status, base, review, fail, secrets)
+#                                   and writes the job summary
+#   ci.sh comment [file | text]     post or update the audit's one summary comment on
+#                                   the pull request (from a file, the text, or stdin)
+#   ci.sh verdict <PASS|NOTES|FAIL> "summary"
+#                                   record the review's verdict for the gate step
+#   ci.sh gate                      the last step: fails the check on a FAIL verdict,
+#                                   failing free checks or a flagged secret, and comments
+#                                   when there was no AI review to do it
+# Env (set by the workflow): GITHUB_*, GH_TOKEN, and for gate:
+#   CHECKS_FAIL, CHECKS_REVIEW, HAS_CLAUDE, REVIEW_OUTCOME, AUDIT_COLLECT
+set -u
+
+MARK="<!-- audit-for-claude-code -->"
+# Working files live in .audit-ci/ inside the checkout, so Claude's tools can reach them.
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+VFILE="${AUDIT_VERDICT_FILE:-$ROOT/.audit-ci/verdict.txt}"
+summary() { [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '%s\n' "$@" >> "$GITHUB_STEP_SUMMARY"; return 0; }
+val() { sed -n "s/^$1: //p" "$2" 2>/dev/null | head -n 1; }
+
+pr_number() {
+  if [ -n "${PR_NUMBER:-}" ]; then echo "$PR_NUMBER"; return; fi
+  [ -f "${GITHUB_EVENT_PATH:-}" ] && jq -r '.pull_request.number // empty' "$GITHUB_EVENT_PATH" 2>/dev/null
+}
+
+find_comment() {  # id of the audit's earlier summary comment, if any
+  PR="$(pr_number)"; REPO="${GITHUB_REPOSITORY:-}"
+  [ -n "$PR" ] && [ -n "$REPO" ] && command -v gh >/dev/null 2>&1 || return 0
+  gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" --jq ".[] | select(.body | contains(\"$MARK\")) | .id" 2>/dev/null | tail -n 1
+}
+
+post_comment() {  # $1 = body
+  PR="$(pr_number)"; REPO="${GITHUB_REPOSITORY:-}"
+  [ -n "$PR" ] && [ -n "$REPO" ] || { echo "No pull request here; comment not posted."; return 1; }
+  command -v gh >/dev/null 2>&1 || { echo "gh is missing; comment not posted."; return 1; }
+  body="$(printf '%s\n\n%s\n' "$MARK" "$1")"
+  id="$(find_comment)"
+  if [ -n "$id" ]; then
+    gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" >/dev/null && echo "Updated the audit comment."
+  else
+    gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null && echo "Posted the audit comment."
+  fi
+}
+
+case "${1:-}" in
+  checks)
+    F="${2:-}"; [ -f "$F" ] || { echo "status=MISSING"; echo "review=no"; echo "fail=yes"; exit 0; }
+    STATUS="$(val STATUS "$F")"; SECRETS="$(val SECRETS_FLAGGED "$F")"; FAILED="$(val CHECKS_FAILED "$F")"
+    case "$SECRETS" in ''|*[!0-9]*) SECRETS=0 ;; esac
+    REVIEW=no; FAIL=no
+    case "$STATUS" in
+      READY_FOR_REVIEW) REVIEW=yes ;;
+      CHECKS_FAILED) FAIL=yes ;;
+      NOTHING_TO_AUDIT|DEPS_ONLY) ;;
+      *) FAIL=yes ;;   # NOT_A_GIT_REPO, SNAPSHOT_FAILED, BAD_AUDIT_BASE or no STATUS at all
+    esac
+    [ "$SECRETS" -gt 0 ] && FAIL=yes
+    echo "status=$STATUS"; echo "base=$(val BASE "$F" | cut -d' ' -f1)"
+    echo "review=$REVIEW"; echo "fail=$FAIL"; echo "secrets=$SECRETS"
+    summary "### Audit: free checks" "" "- Status: \`${STATUS:-none}\`" "- Size: $(val SIZE "$F")" \
+      "- Checks that broke: ${FAILED:--}" "- Possible secrets: $SECRETS" "- AI review: $([ "$REVIEW" = yes ] && echo next || echo not needed or not possible)"
+    ;;
+  comment)
+    shift
+    if [ $# -eq 1 ] && [ -f "$1" ]; then text="$(cat "$1")"; elif [ $# -gt 0 ]; then text="$*"; else text="$(cat)"; fi
+    [ -n "$(printf '%s' "$text" | tr -d ' \n\t')" ] || { echo "Nothing to post."; exit 1; }
+    post_comment "$text"
+    ;;
+  verdict)
+    V="${2:-}"; case "$V" in PASS|NOTES|FAIL) ;; PASS_WITH_NOTES) V=NOTES ;; *) echo "usage: ci.sh verdict <PASS|NOTES|FAIL> \"summary\""; exit 1 ;; esac
+    mkdir -p "$(dirname "$VFILE")"
+    printf '%s %s\n' "$V" "${3:-}" > "$VFILE" && echo "Verdict recorded: $V"
+    summary "### Audit verdict: $V" "" "${3:-}"
+    ;;
+  gate)
+    F="${AUDIT_COLLECT:-$ROOT/.audit-ci/collect.txt}"
+    # A passing run with no review to post: replace an earlier run's comment, so a
+    # pull request doesn't keep showing a FAIL that has since been fixed.
+    clear_old() { [ -n "$(find_comment)" ] && post_comment "**Audit: $1**" || true; }
+    if [ "${CHECKS_FAIL:-no}" = yes ] && [ ! -s "$VFILE" ]; then
+      # Stopped before any AI review: say why on the pull request.
+      FAILED="$(val CHECKS_FAILED "$F")"; SECRETS="$(val SECRETS_FLAGGED "$F")"; STATUS="$(val STATUS "$F")"
+      where="$(awk '/secrets: .* at:$/ {on=1; next} on && /^    [^ ]/ {print "- `" substr($0,5) "`"; next} {on=0}' "$F" 2>/dev/null | sed 's/ fp:[0-9a-f]*`$/`/')"
+      msg="**Audit: FAIL** (free checks, no AI review)"
+      [ -n "$FAILED" ] && [ "$FAILED" != "-" ] && msg="$msg
+
+Checks that fail on this pull request: **$FAILED**. They may have been failing before it too; the job log shows the errors."
+      [ "${SECRETS:-0}" != 0 ] && [ -n "$SECRETS" ] && msg="$msg
+
+Possible secrets added (values hidden):
+$where
+
+Move them to environment variables or secrets and rotate any real key."
+      case "$STATUS" in READY_FOR_REVIEW|CHECKS_FAILED|"") ;; *) msg="$msg
+
+The audit couldn't start: \`$STATUS\`." ;; esac
+      [ "${HAS_CLAUDE:-false}" = true ] || msg="$msg
+
+_The AI review is off: add the \`${AUDIT_SECRET:-CLAUDE_CODE_OAUTH_TOKEN}\` repository secret to turn it on._"
+      post_comment "$msg" || true
+      echo "::error::Audit failed before the AI review. Checks that fail: ${FAILED:--}. Possible secrets: ${SECRETS:-0}."
+      exit 1
+    fi
+    if [ -s "$VFILE" ]; then
+      read -r V REST < "$VFILE"
+      if [ "$V" = FAIL ]; then echo "::error::Audit verdict FAIL: $REST"; exit 1; fi
+      echo "Audit verdict: $V $REST"; exit 0
+    fi
+    if [ "${CHECKS_REVIEW:-no}" = yes ] && [ "${HAS_CLAUDE:-false}" = true ]; then
+      echo "::error::The AI review didn't finish (${REVIEW_OUTCOME:-unknown}), so this pull request isn't audited. Re-run the job."
+      exit 1
+    fi
+    if [ "${CHECKS_REVIEW:-no}" = yes ]; then
+      echo "::notice::Free checks passed. The AI review is off: add the ${AUDIT_SECRET:-CLAUDE_CODE_OAUTH_TOKEN} repository secret to turn it on."
+      summary "" "AI review off: add the \`${AUDIT_SECRET:-CLAUDE_CODE_OAUTH_TOKEN}\` repository secret."
+      clear_old "free checks pass (no AI review: add the \`${AUDIT_SECRET:-CLAUDE_CODE_OAUTH_TOKEN}\` secret to turn it on)"
+    else
+      clear_old "nothing to review (no code changed since the last run)"
+    fi
+    exit 0
+    ;;
+  *) sed -n "7,19p" "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
+__AUDIT_EOF__
+cat > "$TMPD/audit-workflow.yml" <<'__AUDIT_EOF__'
+# Independent audit on every pull request. Added by /audit setup
+# (audit-for-claude-code); /audit setup off removes it.
+#
+# Free checks (your typecheck, lint, tests and build, plus scans for leaked
+# secrets) always run and cost nothing but Actions minutes. The AI review runs
+# when the repository has the __SECRET__ secret (__SECRET_HOW__).
+# It posts its findings on the pull request and fails this check on a blocker.
+# The audit's own files are in .github/audit/ (re-run /audit setup to update them).
+name: Audit
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    # Drafts wait until they're ready. Secrets aren't given to pull requests
+    # from forks, so those get the free checks only.
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      HAS_CLAUDE: ${{ secrets.__SECRET__ != '' }}
+      AUDIT_COLLECT: ${{ github.workspace }}/.audit-ci/collect.txt
+      AUDIT_AUTO: "0"
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      AUDIT_SECRET: __SECRET__
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: lts/*
+
+      - name: Install dependencies
+        if: hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && (yarn install --immutable || yarn install --frozen-lockfile)
+          else npm install --no-audit --no-fund; fi
+
+      - name: Free checks
+        id: checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # The audit's working files: kept out of git, so they're never reviewed as code.
+          echo ".audit-ci/" >> "$(git rev-parse --git-path info/exclude)"
+          mkdir -p .audit-ci
+          printf 'PULL REQUEST: %s\n\n%s\n' "$PR_TITLE" "$PR_BODY" > .audit-ci/goal.txt
+          BASE="$(git merge-base "$BASE_SHA" HEAD)"
+          AUDIT_BASE="$BASE" bash .github/audit/scripts/collect.sh > "$AUDIT_COLLECT" 2>&1 || true
+          cat "$AUDIT_COLLECT"
+          bash .github/audit/scripts/ci.sh checks "$AUDIT_COLLECT" >> "$GITHUB_OUTPUT"
+
+      - name: Independent review
+        id: review
+        if: env.HAS_CLAUDE == 'true' && steps.checks.outputs.review == 'yes'
+        uses: anthropics/claude-code-action@v1
+        with:
+          __INPUT__: ${{ secrets.__SECRET__ }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Run the independent audit in CI mode on pull request #${{ github.event.pull_request.number }} of ${{ github.repository }}.
+            Read .github/audit/SKILL.md and follow its section "5. CI mode" exactly.
+            AUDIT_BASE: ${{ steps.checks.outputs.base }}
+            Free-check output: .audit-ci/collect.txt
+            Goal of this pull request: .audit-ci/goal.txt
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 80
+            --allowedTools "Read,Glob,Grep,Agent,Task,Bash(bash .github/audit/scripts/*),Bash(git diff *),Bash(git -c core.quotePath=false diff *),Bash(git show *),Bash(git log *),Bash(git ls-files *),Bash(npx -y modern-web-guidance@latest *),Edit(./.audit-ci/**),Write(./.audit-ci/**),mcp__github_inline_comment__create_inline_comment"
+
+      - name: Verdict
+        if: always()
+        env:
+          CHECKS_FAIL: ${{ steps.checks.outputs.fail }}
+          CHECKS_REVIEW: ${{ steps.checks.outputs.review }}
+          REVIEW_OUTCOME: ${{ steps.review.outcome }}
+        run: bash .github/audit/scripts/ci.sh gate
+__AUDIT_EOF__
+cat > "$TMPD/setup.sh" <<'__AUDIT_EOF__'
+#!/usr/bin/env bash
+# audit/setup.sh - part of /audit for Claude Code (audit-for-claude-code).
+#
+# Sets a project up for hands-free audits in one go:
+#   1. automatic audits after each step (auto.sh on: CLAUDE.md block + Stop hook)
+#   2. a copy of /audit in .github/audit/, so pull requests and other people's
+#      sessions use the same checks
+#   3. .github/workflows/independent-audit.yml: free checks plus an AI review on
+#      every pull request, posted on the pull request
+#   4. deny rules in .claude/settings.json, so the builder can't change the audit
+#      record or the pull-request audit with its file-editing tools (the helpers
+#      write them through scripts; a guard against quiet edits, not a lock)
+#   5. the push guard in warn mode, on this computer (git hooks aren't pushed)
+# It never commits, pushes or adds secrets: it ends with the steps only you can do.
+#
+# Usage:
+#   setup.sh [--api-key] [--no-ci]   set up (or update the copy and workflow); the
+#                                    review uses your Claude subscription token,
+#                                    or a Claude API key with --api-key
+#   setup.sh status                  what is set up
+#   setup.sh off                     remove the workflow, the copy and the deny
+#                                    rules, and turn automatic audits off
+# Works with macOS bash 3.2 and Linux. Parts 1 and 4 need node.
+set -u
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$(cd "$HERE/.." && pwd)"
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "Not a git repo"; exit 2; }
+cd "$ROOT" || exit 2
+
+COPY=".github/audit"
+WF=".github/workflows/independent-audit.yml"
+MARK="audit-for-claude-code"
+SETTINGS=".claude/settings.json"
+DENY="Edit(./.claude/audit-log.md) Edit(./.claude/audit-findings.md) Edit(./.claude/audit-rules.md) Edit(./.github/audit/**) Edit(./$WF)"
+
+usage() { sed -n "17,23p" "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+have_node() { command -v node >/dev/null 2>&1; }
+# shellcheck disable=SC2086
+deny() { have_node || { echo "node missing"; return 2; }; node "$HERE/settings.mjs" "$SETTINGS" "$1" $DENY; }
+
+repo_url() {
+  u="$(git remote get-url origin 2>/dev/null)" || return 1
+  u="$(printf '%s' "$u" | sed -E 's#^git@github\.com:#https://github.com/#; s#^ssh://git@github\.com/#https://github.com/#; s#^https://[^@/]*@github\.com/#https://github.com/#; s#\.git$##')"
+  case "$u" in https://github.com/*/*) echo "$u" ;; *) return 1 ;; esac
+}
+
+auth_of_workflow() { grep -q 'secrets.ANTHROPIC_API_KEY' "$WF" 2>/dev/null && echo api || echo oauth; }
+
+copy_skill() {
+  if [ "$SRC" = "$ROOT/$COPY" ]; then echo "COPY: running from $COPY itself, left as it is"; return 0; fi
+  SK="$SRC/SKILL.md"
+  [ -f "$SK" ] || SK="$HOME/.claude/skills/audit/SKILL.md"   # helpers installed apart from the skill
+  [ -f "$SK" ] || { echo "COPY: not made (the skill's SKILL.md wasn't found)"; return 1; }
+  had=""; [ -d "$COPY" ] && had=1
+  mkdir -p "$COPY/scripts" || return 1
+  cp "$SK" "$COPY/SKILL.md"
+  for a in "$SRC/auditor.md" "$ROOT/.claude/agents/auditor.md" "$HOME/.claude/agents/auditor.md"; do
+    [ -f "$a" ] && { cp "$a" "$COPY/auditor.md"; break; }
+  done
+  # Same set of helpers as the skill: drop ones a newer version no longer has.
+  for f in "$COPY"/scripts/*; do [ -e "$f" ] && [ ! -e "$HERE/$(basename "$f")" ] && rm -f "$f"; done
+  cp "$HERE"/*.sh "$HERE"/*.mjs "$HERE"/*.yml "$COPY/scripts/" 2>/dev/null
+  cat > "$COPY/README.md" <<EOF
+# Independent audit (copy)
+
+This folder is a copy of the /audit skill (audit-for-claude-code), used by
+\`$WF\` to audit every pull request, and by Claude sessions that don't
+have the skill. Don't edit it by hand: run \`/audit setup\` again to update it,
+or \`/audit setup off\` to remove it.
+EOF
+  if [ -n "$had" ]; then echo "COPY: updated $COPY"; else echo "COPY: added $COPY"; fi
+}
+
+write_workflow() {  # $1 = oauth | api
+  T="$HERE/audit-workflow.yml"
+  [ -f "$T" ] || { echo "CI: not added (the workflow template is missing from the skill)"; return 1; }
+  if [ -f "$WF" ] && ! grep -q "$MARK" "$WF"; then echo "CI: not changed ($WF exists and isn't /audit's)"; return 1; fi
+  if [ "$1" = api ]; then S=ANTHROPIC_API_KEY; I=anthropic_api_key; HOW="a Claude API key from platform.claude.com"
+  else S=CLAUDE_CODE_OAUTH_TOKEN; I=claude_code_oauth_token; HOW="your Claude subscription: run claude setup-token"; fi
+  had=""; [ -f "$WF" ] && had=1
+  mkdir -p .github/workflows || return 1
+  sed -e "s|__SECRET__|$S|g" -e "s|__INPUT__|$I|g" -e "s|__SECRET_HOW__|$HOW|g" "$T" > "$WF"
+  if [ -n "$had" ]; then echo "CI: updated $WF (secret: $S)"; else echo "CI: added $WF (secret: $S)"; fi
+}
+
+case "${1:-}" in
+  status)
+    bash "$HERE/auto.sh" status
+    bash "$HERE/guard.sh" status 2>/dev/null | head -n 1
+    if [ -f "$WF" ] && grep -q "$MARK" "$WF"; then
+      S=CLAUDE_CODE_OAUTH_TOKEN; [ "$(auth_of_workflow)" = api ] && S=ANTHROPIC_API_KEY
+      echo "CI: on ($WF, AI review needs the $S secret)"
+    else echo "CI: off"; fi
+    if [ -f "$COPY/SKILL.md" ]; then
+      if [ "$SRC" != "$ROOT/$COPY" ] && ! cmp -s "$SRC/SKILL.md" "$COPY/SKILL.md"; then
+        echo "COPY: $COPY is older or newer than this skill: run /audit setup to update it"
+      else echo "COPY: $COPY up to date"; fi
+    else echo "COPY: none"; fi
+    case "$(deny deny-status 2>/dev/null)" in on) echo "DENY RULES: on" ;; off) echo "DENY RULES: off" ;; *) echo "DENY RULES: not checked (node missing)" ;; esac
+    ;;
+  off)
+    if [ -f "$WF" ] && grep -q "$MARK" "$WF"; then rm -f "$WF"; echo "CI: removed $WF"; else echo "CI: none of /audit's to remove"; fi
+    if [ -f "$COPY/SKILL.md" ] && [ "$SRC" != "$ROOT/$COPY" ]; then rm -rf "$COPY"; echo "COPY: removed $COPY"; fi
+    rmdir .github/workflows .github 2>/dev/null
+    r="$(deny deny-remove 2>/dev/null)"; [ -n "$r" ] && echo "DENY RULES: $r"
+    bash "$HERE/auto.sh" off
+    echo "GUARD: left as it is (/audit guard turns it off)"
+    ;;
+  ""|--*)
+    AUTH=""; CI=1
+    for a in "$@"; do case "$a" in --api-key) AUTH=api ;; --no-ci) CI="" ;; *) usage ;; esac; done
+    [ -n "$AUTH" ] || AUTH="$(auth_of_workflow)"
+    bash "$HERE/auto.sh" on
+    COPY_OK=""; copy_skill && COPY_OK=1
+    WF_OK=""
+    if [ -z "$CI" ]; then echo "CI: skipped (--no-ci)"
+    elif [ -z "$COPY_OK" ]; then echo "CI: not added (the pull-request audit needs the copy in $COPY)"
+    else write_workflow "$AUTH" && WF_OK=1; fi
+    r="$(deny deny-add)"; rc=$?
+    case "$rc" in 0) echo "DENY RULES: $r" ;; *) echo "DENY RULES: not added ($r)" ;; esac
+    if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+      echo "GUARD: skipped (a web session; git hooks only work on your own computer)"
+    elif bash "$HERE/guard.sh" status 2>/dev/null | grep -qi 'guard on'; then
+      echo "GUARD: already on"
+    else
+      bash "$HERE/guard.sh" on 2>&1 | sed 's/^/GUARD: /' | head -n 2
+    fi
+    S=CLAUDE_CODE_OAUTH_TOKEN; [ "$AUTH" = api ] && S=ANTHROPIC_API_KEY
+    echo "YOUR TURN:"
+    echo "- Commit and push CLAUDE.md, .claude/ and .github/ so every session and pull request uses them."
+    if [ -n "$WF_OK" ]; then
+      U="$(repo_url)" && SU="$U/settings/secrets/actions/new" || SU="the repository's Settings > Secrets and variables > Actions > New repository secret"
+      if [ "$AUTH" = api ]; then
+        echo "- For the AI review on pull requests, add a Claude API key as the secret ANTHROPIC_API_KEY: $SU"
+      else
+        echo "- For the AI review on pull requests: on your computer run 'claude setup-token', then add the token as the secret CLAUDE_CODE_OAUTH_TOKEN: $SU"
+      fi
+      echo "- Until then, pull requests get the free checks only (tests, build, secret scan)."
+    fi
+    ;;
   *) usage ;;
 esac
 __AUDIT_EOF__
@@ -2809,6 +3456,11 @@ put guard.sh "$DEST/skills/audit/scripts/guard.sh"
 put ui.mjs "$DEST/skills/audit/scripts/ui.mjs"
 put undo.sh "$DEST/skills/audit/scripts/undo.sh"
 put auto.sh "$DEST/skills/audit/scripts/auto.sh"
+put stophook.sh "$DEST/skills/audit/scripts/stophook.sh"
+put settings.mjs "$DEST/skills/audit/scripts/settings.mjs"
+put ci.sh "$DEST/skills/audit/scripts/ci.sh"
+put audit-workflow.yml "$DEST/skills/audit/scripts/audit-workflow.yml"
+put setup.sh "$DEST/skills/audit/scripts/setup.sh"
 put auditor.md    "$DEST/agents/auditor.md"
 chmod +x "$DEST/skills/audit/scripts/"*.sh
 

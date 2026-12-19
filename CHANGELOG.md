@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8 — December 2026
+- `/audit setup`: one command makes a project hands-free. It turns on automatic audits, copies the skill into `.github/audit/`, adds a pull-request workflow, turns on the push guard on your computer, and adds deny rules that keep the builder's file-editing tools off the audit record.
+- Pull-request audits (`.github/workflows/independent-audit.yml`): the free checks and secret scan on every pull request, and with a Claude subscription token or API key, the step audit through Claude Code GitHub Actions. It posts inline comments, one summary comment that each run replaces, and fails the check on a blocker. No Claude GitHub App needed.
+- `/audit auto` adds a Stop hook alongside the CLAUDE.md block. When Claude is about to stop with unaudited code (a new commit, or 300+ new lines), the hook reminds it once to run /audit if the step is done. It never asks twice for the same work, stays quiet in CI, and is turned off with `AUDIT_AUTO=0`.
+- Project rules carry a reason ("because …"), so the auditor can tell where a rule doesn't apply.
+- Weakened-tests check: deleted, skipped or loosened tests and snapshot updates are flagged when the step's goal doesn't call for them.
+- Plugin install from claude.ai (Customize → Plugins → Add marketplace) documented, with automatic sync of new versions.
+- Fixed on macOS: `/audit recheck` with a list of finding IDs failed under the stock bash 3.2 (a `case` inside `$( )`). The lint check now catches this pattern.
+
 ## 1.7 — December 2026
 - Published as a Claude Code plugin (`/plugin install independent-audit@jordankraev`), alongside the installer and the claude.ai skill zip.
 - Public benchmark on 30 real pull requests against a plain Claude review, Claude self-review and Claude Code's published reviews (`benchmark/`).
