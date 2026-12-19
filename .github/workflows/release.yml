@@ -1,0 +1,34 @@
+name: release
+# Push a tag like v1.9 and this publishes the GitHub release with the skill zip and the installer.
+# Notes come from docs/releases/<tag>.md, or else that version's section of CHANGELOG.md.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: dist/ matches src/
+        run: python3 build.py --check
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="docs/releases/$TAG.md"
+          if [ ! -f "$notes" ]; then
+            v="${TAG#v}"
+            awk -v v="$v" '$0 ~ "^## "v"( |$)" {on=1; next} /^## / {on=0} on' CHANGELOG.md > /tmp/notes.md
+            notes=/tmp/notes.md
+          fi
+          [ -s "$notes" ] || { echo "No release notes for $TAG"; exit 1; }
+          title="$TAG"
+          [ -f "docs/releases/$TAG.title" ] && title="$TAG: $(cat "docs/releases/$TAG.title")"
+          gh release create "$TAG" --title "$title" --notes-file "$notes" --latest \
+            dist/audit-skill.zip dist/audit-for-claude-code.sh
