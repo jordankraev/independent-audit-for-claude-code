@@ -89,9 +89,11 @@ bash audit-install.sh            # for every project on this computer
 bash audit-install.sh --project  # or into one project, committed, so browser sessions have it too
 ```
 
-**On claude.ai** (any device): download [`dist/audit-skill.zip`](dist/audit-skill.zip) and upload it in Customize → Skills.
+**On claude.ai** (any device): download `audit-skill.zip` from the [latest release](https://github.com/jordankraev/independent-audit-for-claude-code/releases/latest) and upload it in Customize → Skills. Use this or the claude.ai plugin, not both, or you'll have two audit skills.
 
-Requirements: git, bash. Node only for `/audit ui`. Nothing runs in the background, and nothing leaves your machine except what Claude Code itself sends.
+Requirements: git, bash. Node only for `/audit ui`, `/audit auto` and `/audit setup`. Nothing runs in the background, and nothing leaves your machine except what Claude Code itself sends (and, once you run `/audit setup`, what the pull-request workflow sends from GitHub).
+
+**Updating.** The plugin on claude.ai with *Sync automatically* updates itself; in Claude Code, `/plugin marketplace update jordankraev`. With the installer, run it again (your audit records are kept). With the skill zip, upload the one from the latest release. In a project set up with `/audit setup`, run `/audit setup` again to refresh the copy in `.github/audit/`. What changed in each version is in the [releases](https://github.com/jordankraev/independent-audit-for-claude-code/releases) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Commands
 
@@ -133,6 +135,8 @@ The Stop hook runs wherever Claude Code reads the repository's `.claude/settings
 ## Development
 
 Edit only `src/`, then `python3 build.py` (writes `dist/` and `plugins/`), `npm test` (the regression tests), `npm run lint` (bash 3.2 and BSD compatibility). CI runs the tests on Linux and macOS.
+
+To release: bump `VERSION` in `build.py`, add a CHANGELOG entry and `docs/releases/vX.Y.md` (plus an optional one-line `vX.Y.title`), and merge to main. The release workflow then publishes `vX.Y` with the skill zip and the installer attached.
 
 ## Credits
 
