@@ -142,6 +142,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
       <tr><td>Fixing</td><td>One big edit you hope is right</td><td>Small stages, blockers first. A separate auditor checks every stage, and you can undo one that made things worse</td></tr>
       <tr><td>Your rules</td><td>Repeated in every prompt</td><td>Saved once with <code>/audit rules</code> ("every page checks the signed-in user") and checked on every audit</td></tr>
       <tr><td>Every step</td><td>Depends on your discipline</td><td><code>/audit auto</code>: Claude audits each finished step of the plan by itself</td></tr>
+      <tr><td>Pull requests</td><td>A separate tool, or nothing</td><td><code>/audit setup</code>: the same independent review on every pull request, posted on it</td></tr>
       <tr><td>Proof</td><td>Nothing to show</td><td><code>/audit report</code>: audits run, problems caught, fixes confirmed. For a handover or a client</td></tr>
     </tbody>
   </table>
@@ -245,6 +246,7 @@ button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var
     <div><code>/audit full</code><p>The whole project by area, plus a check that the parts fit together and match the plan.</p></div>
     <div><code>/audit ui</code><p>Opens your app at desktop and phone size and checks its pages. Only looks: never clicks or submits.</p></div>
     <div><code>/audit auto</code><p>Audits each finished step of the plan by itself.</p></div>
+    <div><code>/audit setup</code><p>Hands-free in one go: automatic audits, an audit of every pull request on GitHub, and the push guard.</p></div>
     <div><code>/audit report</code><p>The project's track record, for a handover or a client. Free.</p></div>
     <div><code>/audit rules · guard · findings</code><p>Project rules checked on every audit, a guard that stops unaudited pushes, and the list of open findings.</p></div>
   </div>

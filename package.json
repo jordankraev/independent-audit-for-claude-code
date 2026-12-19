@@ -7,7 +7,7 @@
     "test": "bash tests/run.sh",
     "build": "python3 build.py --check"
   },
-  "version": "1.7.0",
+  "version": "1.8.0",
   "license": "MIT",
   "author": "Jordan Kraev (https://jordankraev.com)"
 }

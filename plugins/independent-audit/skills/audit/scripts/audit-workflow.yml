@@ -1,0 +1,96 @@
+# Independent audit on every pull request. Added by /audit setup
+# (audit-for-claude-code); /audit setup off removes it.
+#
+# Free checks (your typecheck, lint, tests and build, plus scans for leaked
+# secrets) always run and cost nothing but Actions minutes. The AI review runs
+# when the repository has the __SECRET__ secret (__SECRET_HOW__).
+# It posts its findings on the pull request and fails this check on a blocker.
+# The audit's own files are in .github/audit/ (re-run /audit setup to update them).
+name: Audit
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: audit-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    # Drafts wait until they're ready. Secrets aren't given to pull requests
+    # from forks, so those get the free checks only.
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    env:
+      HAS_CLAUDE: ${{ secrets.__SECRET__ != '' }}
+      AUDIT_COLLECT: ${{ github.workspace }}/.audit-ci/collect.txt
+      AUDIT_AUTO: "0"
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      AUDIT_SECRET: __SECRET__
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: lts/*
+
+      - name: Install dependencies
+        if: hashFiles('package.json') != ''
+        run: |
+          if [ -f package-lock.json ]; then npm ci
+          elif [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && (yarn install --immutable || yarn install --frozen-lockfile)
+          else npm install --no-audit --no-fund; fi
+
+      - name: Free checks
+        id: checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # The audit's working files: kept out of git, so they're never reviewed as code.
+          echo ".audit-ci/" >> "$(git rev-parse --git-path info/exclude)"
+          mkdir -p .audit-ci
+          printf 'PULL REQUEST: %s\n\n%s\n' "$PR_TITLE" "$PR_BODY" > .audit-ci/goal.txt
+          BASE="$(git merge-base "$BASE_SHA" HEAD)"
+          AUDIT_BASE="$BASE" bash .github/audit/scripts/collect.sh > "$AUDIT_COLLECT" 2>&1 || true
+          cat "$AUDIT_COLLECT"
+          bash .github/audit/scripts/ci.sh checks "$AUDIT_COLLECT" >> "$GITHUB_OUTPUT"
+
+      - name: Independent review
+        id: review
+        if: env.HAS_CLAUDE == 'true' && steps.checks.outputs.review == 'yes'
+        uses: anthropics/claude-code-action@v1
+        with:
+          __INPUT__: ${{ secrets.__SECRET__ }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Run the independent audit in CI mode on pull request #${{ github.event.pull_request.number }} of ${{ github.repository }}.
+            Read .github/audit/SKILL.md and follow its section "5. CI mode" exactly.
+            AUDIT_BASE: ${{ steps.checks.outputs.base }}
+            Free-check output: .audit-ci/collect.txt
+            Goal of this pull request: .audit-ci/goal.txt
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 80
+            --allowedTools "Read,Glob,Grep,Agent,Task,Bash(bash .github/audit/scripts/*),Bash(git diff *),Bash(git -c core.quotePath=false diff *),Bash(git show *),Bash(git log *),Bash(git ls-files *),Bash(npx -y modern-web-guidance@latest *),Edit(./.audit-ci/**),Write(./.audit-ci/**),mcp__github_inline_comment__create_inline_comment"
+
+      - name: Verdict
+        if: always()
+        env:
+          CHECKS_FAIL: ${{ steps.checks.outputs.fail }}
+          CHECKS_REVIEW: ${{ steps.checks.outputs.review }}
+          REVIEW_OUTCOME: ${{ steps.review.outcome }}
+        run: bash .github/audit/scripts/ci.sh gate

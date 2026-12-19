@@ -6,7 +6,7 @@
 
 <p align="center">
 <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-D9FF43?style=flat-square&labelColor=0A0A0D"></a>
-<img alt="Version 1.7" src="https://img.shields.io/badge/version-1.7-D9FF43?style=flat-square&labelColor=0A0A0D">
+<img alt="Version 1.8" src="https://img.shields.io/badge/version-1.8-D9FF43?style=flat-square&labelColor=0A0A0D">
 <a href="benchmark/"><img alt="Benchmark: 30 PRs" src="https://img.shields.io/badge/benchmark-30%20real%20PRs-D9FF43?style=flat-square&labelColor=0A0A0D"></a>
 <a href="https://jordankraev.com/audit"><img alt="Page" src="https://img.shields.io/badge/page-jordankraev.com%2Faudit-D9FF43?style=flat-square&labelColor=0A0A0D"></a>
 </p>
@@ -51,7 +51,8 @@ You can, and a fresh, well-prompted Claude review is good. In our benchmark it f
 | **Memory** | Gone with the chat | Findings are saved with short IDs, so nothing is reported twice. What you decide to leave is never raised again |
 | **Fixing** | One big edit | Small stages, blockers first. A separate auditor checks every stage, and you can undo a stage that made things worse |
 | **Your rules** | Repeat them every time | `/audit rules`: "every page checks the signed-in user", checked on every audit |
-| **Doing it every step** | Up to your discipline | `/audit auto`: Claude audits each finished step of the plan by itself |
+| **Doing it every step** | Up to your discipline | `/audit auto`: Claude audits each finished step of the plan by itself, and a Stop hook reminds it before it stops with unaudited work |
+| **Pull requests** | A separate tool, or nothing | `/audit setup`: every pull request gets the free checks and the same independent review, posted on the pull request, and a blocker fails the check |
 | **Proof** | Nothing | `/audit report`: audits run, problems caught, fixes confirmed. For a handover or a client |
 
 ## Benchmark
@@ -78,6 +79,8 @@ The honest reading: `/audit` is as thorough as a careful fresh review. That's a 
 
 As a plugin the command is `/independent-audit:audit`. You can also just say *"audit this step"*.
 
+**As a plugin on claude.ai** (Claude Code on the web, the desktop app, Cowork and project threads): in Customize → Plugins, choose **Add marketplace**, enter `jordankraev/independent-audit-for-claude-code`, install **independent-audit**, and turn on **Sync automatically** so new versions arrive by themselves. It also syncs to Claude Code on your computer when you're signed in with the same account.
+
 **With the installer** (gives you the short `/audit`), on macOS, Linux, WSL or Git Bash:
 
 ```bash
@@ -100,7 +103,8 @@ Requirements: git, bash. Node only for `/audit ui`. Nothing runs in the backgrou
 | `/audit deep` | Step audit on the stronger model |
 | `/audit full` | The whole project, split into areas, plus a check that the parts fit together and match the plan |
 | `/audit ui` | Opens your app at desktop and phone size and checks its pages. Only looks: never clicks or submits |
-| `/audit auto` | Turns on automatic audits after each finished step of the plan |
+| `/audit auto` | Turns on automatic audits after each finished step of the plan: a short block in CLAUDE.md, plus a Stop hook that reminds Claude once before it stops with unaudited work |
+| `/audit setup` | Hands-free in one go: automatic audits, an audit of every pull request on GitHub, the push guard, and rules that keep the builder's edit tools off the audit record |
 | `/audit report` | The project's track record. Free |
 | `/audit findings` · `rules` · `guard` · `accept` · `recheck` | Open findings, project rules, a push guard, skip a step on purpose, recheck fixes |
 
@@ -119,6 +123,12 @@ flowchart LR
 ```
 
 The checkpoint is a private git ref plus a log in `.claude/audit-log.md` that you commit with your work, so the next audit, on any machine or in a browser session, starts exactly where the last one ended.
+
+### Pull requests (`/audit setup`)
+
+`/audit setup` copies the skill into `.github/audit/` and adds `.github/workflows/independent-audit.yml`. On every pull request it runs your typecheck, lint, tests and build plus the secret scan, which needs no key. With a `CLAUDE_CODE_OAUTH_TOKEN` secret (your Claude subscription: run `claude setup-token`) or, with `/audit setup --api-key`, an `ANTHROPIC_API_KEY` secret, it also runs the step audit with [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions): inline comments on blockers and fixes, one summary comment that each run replaces, and a failed check on a blocker. Drafts wait until they're ready. Pull requests from forks get the free checks only, because GitHub doesn't give them secrets. The workflow uses the job's own `GITHUB_TOKEN`, so the Claude GitHub App isn't needed. Run `/audit setup` again to update the copy, and `/audit setup off` to remove it.
+
+The Stop hook runs wherever Claude Code reads the repository's `.claude/settings.json`: on your computer, in Remote Control, and in single-repository web sessions. Threads in a claude.ai project don't run repository hooks, so there the CLAUDE.md block does the job alone.
 
 ## Development
 

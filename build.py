@@ -20,12 +20,13 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC, DIST = ROOT / "src", ROOT / "dist"
 EOF_MARK = "__AUDIT_EOF__"
-VERSION = "1.7"
+VERSION = "1.8"
 # Helper scripts shipped with the skill, in install order.
-SCRIPTS = ["collect.sh", "checkpoint.sh", "findings.sh", "rules.sh", "guard.sh", "ui.mjs", "undo.sh", "auto.sh"]
+SCRIPTS = ["collect.sh", "checkpoint.sh", "findings.sh", "rules.sh", "guard.sh", "ui.mjs", "undo.sh", "auto.sh",
+           "stophook.sh", "settings.mjs", "ci.sh", "audit-workflow.yml", "setup.sh"]
 # Shown when typing /audit; the rest are in /audit menu.
-HINT = 'argument-hint: "[menu | quick | deep | full | ui | auto | report]"\n'
-UPDATED = "7 December 2026"
+HINT = 'argument-hint: "[menu | quick | deep | full | ui | auto | setup | report]"\n'
+UPDATED = "19 December 2026"
 # Files this tool installed (any version), so re-installing doesn't back them up.
 OURS_RE = r"audit-for-claude-code|You are an independent auditor|audit/(collect|checkpoint)\.sh"
 
