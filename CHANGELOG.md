@@ -7,6 +7,7 @@
 - Project rules carry a reason ("because …"), so the auditor can tell where a rule doesn't apply.
 - Weakened-tests check: deleted, skipped or loosened tests and snapshot updates are flagged when the step's goal doesn't call for them.
 - Plugin install from claude.ai (Customize → Plugins → Add marketplace) documented, with automatic sync of new versions.
+- Fixed on macOS: `/audit recheck` with a list of finding IDs failed under the stock bash 3.2 (a `case` inside `$( )`). The lint check now catches this pattern.
 
 ## 1.7 — December 2026
 - Published as a Claude Code plugin (`/plugin install independent-audit@jordankraev`), alongside the installer and the claude.ai skill zip.

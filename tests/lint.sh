@@ -13,5 +13,10 @@ if grep -nE "$BASH4" src/*.sh dist/*.sh; then
 fi
 # awk's NR == FNR treats every line as the first file when that file is empty.
 if grep -nE 'NR *== *FNR|FNR *== *NR' src/*.sh; then echo "use FILENAME == ARGV[1] instead of NR == FNR (empty first file)"; rc=1; fi
+# bash 3.2 misreads a case pattern's ")" inside $( ... ) as the end of the substitution:
+# write such patterns with a leading "(", as in: case $x in (a) ...
+if grep -nE '\$\(.*case .* in [^(]' src/*.sh; then
+  echo "case inside \$( ) needs (pattern) for bash 3.2"; rc=1
+fi
 [ "$rc" -eq 0 ] && echo "lint ok"
 exit "$rc"

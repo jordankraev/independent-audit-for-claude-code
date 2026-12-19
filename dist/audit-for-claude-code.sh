@@ -1380,7 +1380,7 @@ FEND
       [ "$ln" -gt 40 ] && echo "  ... +$((ln - 40)) more"
     fi
     rest="$(grep -aE '^- \[ \] ' "$F" | grep -avE -- " $t\$| found [0-9-]+\$")"
-    [ $# -gt 0 ] && rest="$(printf '%s\n' "$rest" | while IFS= read -r l; do [ -n "$l" ] || continue; id="$(printf '%s' "$l" | cut -c7-11)"; case " $* " in *" $id "*) ;; *) printf '%s\n' "$l" ;; esac; done)"
+    [ $# -gt 0 ] && rest="$(printf '%s\n' "$rest" | while IFS= read -r l; do [ -n "$l" ] || continue; id="$(printf '%s' "$l" | cut -c7-11)"; case " $* " in (*" $id "*) ;; (*) printf '%s\n' "$l" ;; esac; done)"
     n=0; [ -n "$rest" ] && n="$(printf '%s\n' "$rest" | wc -l | tr -d ' ')"
     echo "OTHER OPEN FINDINGS ($n) - from earlier audits. Don't report them, and don't count them in the verdict; if one is now fixed, list its ID under FIXED:"
   else
@@ -1632,7 +1632,7 @@ cd "$ROOT" || exit 2
 case "$HERE" in
   */.claude/plugins/*)
     if [ "${1:-}" = on ]; then
-      G="$(git rev-parse --git-common-dir)"; case "$G" in /*) ;; *) G="$ROOT/$G" ;; esac
+      G="$(git rev-parse --git-common-dir)"; case "$G" in (/*) ;; (*) G="$ROOT/$G" ;; esac
       if mkdir -p "$G/audit-guard" && cp "$HERE/guard.sh" "$HERE/collect.sh" "$G/audit-guard/"; then
         HERE="$(cd "$G/audit-guard" && pwd)"
       fi
@@ -1735,7 +1735,7 @@ on() {
 off() {
   D="$(hooks_dir)"
   git config --unset audit.guard 2>/dev/null || true
-  G="$(git rev-parse --git-common-dir)"; case "$G" in /*) ;; *) G="$ROOT/$G" ;; esac
+  G="$(git rev-parse --git-common-dir)"; case "$G" in (/*) ;; (*) G="$ROOT/$G" ;; esac
   rm -rf "$G/audit-guard"   # the copy a plugin install keeps (see above)
   if [ -z "$D" ]; then echo "Guard setting removed. Also remove the guard line from this project's own pre-push hook."; return 0; fi
   H="$D/pre-push"

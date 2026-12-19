@@ -24,7 +24,7 @@ cd "$ROOT" || exit 2
 case "$HERE" in
   */.claude/plugins/*)
     if [ "${1:-}" = on ]; then
-      G="$(git rev-parse --git-common-dir)"; case "$G" in /*) ;; *) G="$ROOT/$G" ;; esac
+      G="$(git rev-parse --git-common-dir)"; case "$G" in (/*) ;; (*) G="$ROOT/$G" ;; esac
       if mkdir -p "$G/audit-guard" && cp "$HERE/guard.sh" "$HERE/collect.sh" "$G/audit-guard/"; then
         HERE="$(cd "$G/audit-guard" && pwd)"
       fi
@@ -127,7 +127,7 @@ on() {
 off() {
   D="$(hooks_dir)"
   git config --unset audit.guard 2>/dev/null || true
-  G="$(git rev-parse --git-common-dir)"; case "$G" in /*) ;; *) G="$ROOT/$G" ;; esac
+  G="$(git rev-parse --git-common-dir)"; case "$G" in (/*) ;; (*) G="$ROOT/$G" ;; esac
   rm -rf "$G/audit-guard"   # the copy a plugin install keeps (see above)
   if [ -z "$D" ]; then echo "Guard setting removed. Also remove the guard line from this project's own pre-push hook."; return 0; fi
   H="$D/pre-push"
