@@ -970,7 +970,9 @@ repo auto3; printf 'x\n' > real.md; ln -s real.md CLAUDE.md; o="$(bash "$AU" on)
 echo "Stop hook / setup.sh / ci.sh"
 # setup.sh copies the built skill, so it runs from the plugin build (python3 build.py).
 SU="$HERE/plugins/independent-audit/skills/audit/scripts/setup.sh"; CI="$HERE/src/ci.sh"
-stop() { printf '%s' "${1:-{\}}" | bash .claude/hooks/audit-stop.sh; }
+# The hook stays quiet in CI, and these tests run in CI too: clear those variables
+# for the hook unless a test sets HGA (its GITHUB_ACTIONS).
+stop() { printf '%s' "${1:-{\}}" | CI= GITHUB_ACTIONS="${HGA:-}" bash .claude/hooks/audit-stop.sh; }
 if command -v node >/dev/null 2>&1; then
 repo hook1; echo 'x' > a.js; commit; o="$(bash "$AU" on)"
 has "$o" "HOOK: on" && [ -x .claude/hooks/audit-stop.sh ] && grep -q audit-stop.sh .claude/settings.json \
@@ -981,7 +983,7 @@ o="$(stop)"; has "$o" '"decision":"block"' && ok "unaudited code and a new commi
 o="$(stop)"; [ -z "$o" ] && ok "it doesn't ask twice for the same work" || bad "hook twice" "$o"
 echo 'z' >> a.js; commit
 o="$(stop '{"stop_hook_active": true}')"; [ -z "$o" ] && ok "never blocks while already continuing from a Stop hook" || bad "hook active" "$o"
-o="$(GITHUB_ACTIONS=true stop)"; [ -z "$o" ] && ok "silent in CI" || bad "hook ci" "$o"
+o="$(HGA=true stop)"; [ -z "$o" ] && ok "silent in CI" || bad "hook ci" "$o"
 o="$(AUDIT_AUTO=0 stop)"; [ -z "$o" ] && ok "AUDIT_AUTO=0 turns it off" || bad "hook env off" "$o"
 o="$(stop)"; has "$o" "block" && ok "a later commit asks again" || bad "hook later" "$o"
 bash "$K" ACCEPT "test" >/dev/null; echo 'body{}' > s.css; commit
