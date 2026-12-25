@@ -4,7 +4,7 @@
     python3 build.py          write dist/
     python3 build.py --check  fail if dist/ is out of date (used by `npm run build`)
 
-Sources:  src/SKILL.template.md  src/*.sh (listed in SCRIPTS)  src/auditor.md  src/page.html
+Sources:  src/SKILL.template.md  the helpers listed in SCRIPTS  src/auditor.md  src/page.html
 Outputs:  dist/SKILL.md                  the skill (installed by the installer)
           dist/audit-for-claude-code.sh  installer (global, or --project)
           dist/audit-skill.zip           the skill as one folder, for Customize > Skills on claude.ai
@@ -20,13 +20,15 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC, DIST = ROOT / "src", ROOT / "dist"
 EOF_MARK = "__AUDIT_EOF__"
-VERSION = "1.8"
+VERSION = "1.9"
 # Helper scripts shipped with the skill, in install order.
 SCRIPTS = ["collect.sh", "checkpoint.sh", "findings.sh", "rules.sh", "guard.sh", "ui.mjs", "undo.sh", "auto.sh",
-           "stophook.sh", "settings.mjs", "ci.sh", "audit-workflow.yml", "setup.sh"]
+           "stophook.sh", "settings.mjs", "ci.sh", "audit-workflow.yml", "setup.sh",
+           # Parts of the skill read only when they are needed. The last one also marks a current install (NEWEST).
+           "ci-mode.md", "setup-mode.md"]
 # Shown when typing /audit; the rest are in /audit menu.
 HINT = 'argument-hint: "[menu | quick | deep | full | ui | auto | setup | report]"\n'
-UPDATED = "19 December 2026"
+UPDATED = "25 December 2026"
 # Files this tool installed (any version), so re-installing doesn't back them up.
 OURS_RE = r"audit-for-claude-code|You are an independent auditor|audit/(collect|checkpoint)\.sh"
 

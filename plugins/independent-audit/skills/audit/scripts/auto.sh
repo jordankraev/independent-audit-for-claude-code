@@ -54,17 +54,26 @@ hook_state() {
   r="$(node "$HERE/settings.mjs" "$SETTINGS" hook-status 2>/dev/null)"
   if [ "$r" = on ] && [ -f "$HOOK" ]; then echo on; elif [ "$r" = on ]; then echo broken; else echo off; fi
 }
-hook_on() {
-  have_node || { echo "HOOK: not added (node isn't installed here); the CLAUDE.md block still asks for audits"; return 0; }
-  if [ -L "$HOOK" ] || [ -L "$SETTINGS" ]; then echo "HOOK: not added ($HOOK or $SETTINGS is a link)"; return 0; fi
-  mkdir -p .claude/hooks || return 0
+hook_render() {  # $1 = where to write the hook script
   # Remember where these helpers are, for sessions that don't find them elsewhere.
   # Only a path inside the project, written relative to it: the hook script is
   # committed, and a local home path must not end up in a (possibly public) repo.
   hint=""
   case "$HERE" in "$ROOT"/*) hint="${HERE#"$ROOT"/}" ;; esac
   esc="$(printf '%s' "$hint" | sed 's/[&|\\]/\\&/g')"
-  if ! sed "s|__AUDIT_HELPERS__|$esc|" "$HERE/stophook.sh" > "$HOOK" || [ ! -s "$HOOK" ]; then
+  sed "s|__AUDIT_HELPERS__|$esc|" "$HERE/stophook.sh" > "$1" && [ -s "$1" ]
+}
+# Is the project's hook script another version than this skill's? (The line that
+# holds the helpers' folder may differ: it depends on where the skill ran from.)
+hook_old() {
+  [ -f "$HOOK" ] || return 1
+  [ "$(grep -v 'plugins/cache' "$HERE/stophook.sh")" != "$(grep -v 'plugins/cache' "$HOOK")" ]
+}
+hook_on() {
+  have_node || { echo "HOOK: not added (node isn't installed here); the CLAUDE.md block still asks for audits"; return 0; }
+  if [ -L "$HOOK" ] || [ -L "$SETTINGS" ]; then echo "HOOK: not added ($HOOK or $SETTINGS is a link)"; return 0; fi
+  mkdir -p .claude/hooks || return 0
+  if ! hook_render "$HOOK"; then
     rm -f "$HOOK"; echo "HOOK: not added (couldn't write $HOOK)"; return 0
   fi
   chmod +x "$HOOK"
@@ -82,7 +91,7 @@ hook_off() {
 }
 hook_word() {
   case "$(hook_state)" in
-    on) echo "with the Stop hook" ;; broken) echo "Stop hook registered but its script is missing: run /audit auto on again" ;;
+    on) if hook_old; then echo "with an older Stop hook: run /audit auto on to update it"; else echo "with the Stop hook"; fi ;; broken) echo "Stop hook registered but its script is missing: run /audit auto on again" ;;
     unknown) echo "Stop hook not checked: node isn't installed" ;; *) echo "CLAUDE.md block only, no Stop hook" ;;
   esac
 }
@@ -97,7 +106,11 @@ case "${1:-}" in
       *) echo "AUTO: broken (the audit block in CLAUDE.md has lost its end marker; remove it by hand)" ;; esac ;;
   on)
     [ "$(state)" = broken ] && broken
-    if is_on; then echo "AUTO: already on (CLAUDE.md)"; [ "$(hook_state)" = on ] || hook_on; exit 0; fi
+    if is_on; then echo "AUTO: already on (CLAUDE.md)"; 
+      if [ "$(hook_state)" != on ]; then hook_on
+      elif hook_old && [ ! -L "$HOOK" ]; then hook_render "$HOOK" && echo "HOOK: updated ($HOOK)"; fi
+      exit 0
+    fi
     if [ -L "$F" ]; then echo "NOT CHANGED: CLAUDE.md is a link; add the lines yourself"; exit 1; fi
     # Remember what "on" adds besides the block (a newline at the end, a blank
     # line before it, the file itself), so "off" takes away exactly that.

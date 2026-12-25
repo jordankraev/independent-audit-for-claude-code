@@ -86,7 +86,8 @@ done
 snapshot() {
   local idx="$TMP/index" real tree
   real="$(git rev-parse --git-path index)"
-  [ -f "$real" ] && cp "$real" "$idx"
+  # -p keeps the index's time: a newer copy makes git miss a same-size edit made just before.
+  [ -f "$real" ] && cp -p "$real" "$idx"
   # No exclude list here: git refuses one that names gitignored folders (dist/,
   # .claude/...). Exclusions are applied when diffing instead.
   if ! GIT_INDEX_FILE="$idx" git add -A -- . >"$TMP/add.err" 2>&1; then

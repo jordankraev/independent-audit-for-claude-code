@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this tool or its benchmark, please cite it."
 title: "Independent Audit for Claude Code"
-version: "1.8"
-date-released: 2026-12-19
+version: "1.9"
+date-released: 2026-12-25
 license: MIT
 url: "https://jordankraev.com/audit"
 repository-code: "https://github.com/jordankraev/independent-audit-for-claude-code"

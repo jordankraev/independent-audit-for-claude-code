@@ -55,14 +55,17 @@ case "$SIZE" in "NO CODE"*) exit 0 ;; esac                  # only lockfiles, bu
 LINES="$(printf '%s' "$SIZE" | sed -n 's/.*(\([0-9][0-9]*\) lines.*/\1/p')"; LINES="${LINES:-0}"
 
 # An audit that ran after every change listed here (a failed audit waiting for
-# its fixes, or one that just finished) already covers this work.
+# its fixes, or one that just finished) already covers this work. Quick, UI and
+# partial audits don't review all of it, so they don't count.
 LOG=".claude/audit-log.md"
-if [ -f "$LOG" ]; then
+LAST=""; [ -f "$LOG" ] && LAST="$(grep '^- ' "$LOG" | tail -n 1)"
+COVERS=""; case "$LAST" in *"· PASS ·"*|*"· NOTES ·"*|*"· FAIL ·"*|*"· ACCEPT ·"*|*"· STOPPED ·"*) COVERS=1 ;; esac
+if [ -n "$COVERS" ]; then
   newer=""
   while IFS= read -r f; do
     [ -n "$f" ] && [ -f "$f" ] && [ "$f" -nt "$LOG" ] && { newer=1; break; }
   done <<EOF
-$( { git diff --name-only "$BASE" -- . 2>/dev/null; git ls-files -o --exclude-standard 2>/dev/null; } | grep -v '^\.claude/audit-' )
+$( { git -c core.quotePath=false diff --name-only "$BASE" -- . 2>/dev/null; git -c core.quotePath=false ls-files -o --exclude-standard 2>/dev/null; } | grep -v '^\.claude/audit-' )
 EOF
   [ -n "$newer" ] || exit 0
 fi

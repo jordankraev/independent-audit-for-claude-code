@@ -14,3 +14,6 @@
 - 2026-11-28 01:37 · NOTES · 72b0ca6 · recheck: 5 fixed, Cyrillic folder redirect left <!-- audit head=72b0ca69f88aba751f73e7df0ff050b157ac8038 snap=27398aaa0b999327ee2484afe2346d715bd712ce failing= -->
 - 2026-11-28 02:03 · FAIL · 908e636 · full: 2 blockers, 28 fixes, 18 nits across 6 areas <!-- audit head=908e6366d294d6d5c00df7051e3a62588071bf08 snap=5f1cadd3aa151bee05babe7f8117e1facfc39b2f failing= -->
 - 2026-11-28 04:19 · PASS · 9f95258 · recheck: all full-audit findings confirmed fixed <!-- audit head=9f95258b37c31ac69b6c96a077e5f1bae86f4dce snap=aba066b7ee1ae19599c4d456f4440f55a51f1ada failing= -->
+- 2026-12-25 10:10 · FAIL · ecc1820 · 1.8 and 1.9 since v1.7: 1 blocker, 14 fixes, 1 nit <!-- audit head=ecc1820c2c251b1d333f230ffd120e6b9e2aa8f1 snap=def667433c3de3d7fd160da5da8eb9c023f1821c failing=test -->
+- 2026-12-25 10:20 · NOTES · ecc1820 · recheck: 17 fixed, 2 partly, 1 new <!-- audit head=ecc1820c2c251b1d333f230ffd120e6b9e2aa8f1 snap=e9bc4e4ac6db2c62f60664500d003b916979ac68 failing=test -->
+- 2026-12-25 10:30 · NOTES · ecc1820 · recheck: 3 fixed, 1 new, 1 found by a test <!-- audit head=ecc1820c2c251b1d333f230ffd120e6b9e2aa8f1 snap=5ae6a2a80fedc27e2c18f353b3712bc588e44154 failing=test -->

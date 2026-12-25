@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.9 — December 2026
+- Safer pull-request audits: your project's packages and tests now run on a separate machine with no secrets and no right to write. The audit that has the token never runs project code. Run `/audit setup` again in each project to get the new workflow.
+- A pull request can no longer change its own audit: the audit runs from the base branch's copy, and the comment says when a pull request touches the audit's files.
+- A shorter skill: Claude reads about 15% less text at the start of each audit. The instructions for `/audit auto`, `/audit setup`, `/audit guard` and pull-request audits are in their own files, read only when needed.
+- Fixed in pull-request audits: a PASS verdict can't outvote failing checks, a failed package install is reported instead of "nothing to review", and pnpm and yarn projects work on Node versions without corepack.
+- Fixed in `/audit setup`: running it again keeps a strict push guard strict, updates an older Stop hook, and shows the whole instruction for projects with their own git hooks; `setup off` also removes the copy it runs from; `setup status` compares every file of the copy.
+- Fixed in the Stop hook: changed files with non-ASCII names (Cyrillic, accents) count, and a quick, UI or partial audit no longer hides unreviewed work.
+- Fixed in snapshots: a same-size edit saved at the same moment as a commit could be missed.
+- The release workflow publishes only after the build check, the lint and every test pass on Linux and macOS.
+
 ## 1.8 — December 2026
 - `/audit setup`: one command makes a project hands-free. It turns on automatic audits, copies the skill into `.github/audit/`, adds a pull-request workflow, turns on the push guard on your computer, and adds deny rules that keep the builder's file-editing tools off the audit record.
 - Pull-request audits (`.github/workflows/independent-audit.yml`): the free checks and secret scan on every pull request, and with a Claude subscription token or API key, the step audit through Claude Code GitHub Actions. It posts inline comments, one summary comment that each run replaces, and fails the check on a blocker. No Claude GitHub App needed.
