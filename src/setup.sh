@@ -47,20 +47,22 @@ repo_url() {
 
 auth_of_workflow() { grep -q 'secrets.ANTHROPIC_API_KEY' "$WF" 2>/dev/null && echo api || echo oauth; }
 
+# Where the skill's text and the auditor's instructions are: next to the helpers, or
+# in their own places when the helpers were installed apart from the skill.
+skill_md() { for a in "$SRC/SKILL.md" "$HOME/.claude/skills/audit/SKILL.md"; do [ -f "$a" ] && { echo "$a"; return; }; done; }
+auditor_md() { for a in "$SRC/auditor.md" "$ROOT/.claude/agents/auditor.md" "$HOME/.claude/agents/auditor.md"; do [ -f "$a" ] && { echo "$a"; return; }; done; }
+
 copy_skill() {
   if [ "$SRC" = "$ROOT/$COPY" ]; then echo "COPY: running from $COPY itself, left as it is"; return 0; fi
-  SK="$SRC/SKILL.md"
-  [ -f "$SK" ] || SK="$HOME/.claude/skills/audit/SKILL.md"   # helpers installed apart from the skill
-  [ -f "$SK" ] || { echo "COPY: not made (the skill's SKILL.md wasn't found)"; return 1; }
+  SK="$(skill_md)"
+  [ -n "$SK" ] || { echo "COPY: not made (the skill's SKILL.md wasn't found)"; return 1; }
   had=""; [ -d "$COPY" ] && had=1
   mkdir -p "$COPY/scripts" || return 1
   cp "$SK" "$COPY/SKILL.md"
-  for a in "$SRC/auditor.md" "$ROOT/.claude/agents/auditor.md" "$HOME/.claude/agents/auditor.md"; do
-    [ -f "$a" ] && { cp "$a" "$COPY/auditor.md"; break; }
-  done
+  A="$(auditor_md)"; [ -n "$A" ] && cp "$A" "$COPY/auditor.md"
   # Same set of helpers as the skill: drop ones a newer version no longer has.
   for f in "$COPY"/scripts/*; do [ -e "$f" ] && [ ! -e "$HERE/$(basename "$f")" ] && rm -f "$f"; done
-  cp "$HERE"/*.sh "$HERE"/*.mjs "$HERE"/*.yml "$COPY/scripts/" 2>/dev/null
+  cp "$HERE"/*.sh "$HERE"/*.mjs "$HERE"/*.yml "$HERE"/*.md "$COPY/scripts/" 2>/dev/null
   cat > "$COPY/README.md" <<EOF
 # Independent audit (copy)
 
@@ -93,7 +95,13 @@ case "${1:-}" in
       echo "CI: on ($WF, AI review needs the $S secret)"
     else echo "CI: off"; fi
     if [ -f "$COPY/SKILL.md" ]; then
-      if [ "$SRC" != "$ROOT/$COPY" ] && ! cmp -s "$SRC/SKILL.md" "$COPY/SKILL.md"; then
+      old=""
+      if [ "$SRC" != "$ROOT/$COPY" ]; then
+        SK="$(skill_md)"; [ -z "$SK" ] || cmp -s "$SK" "$COPY/SKILL.md" || old=1
+        A="$(auditor_md)"; [ -z "$A" ] || cmp -s "$A" "$COPY/auditor.md" || old=1
+        for f in "$HERE"/*; do cmp -s "$f" "$COPY/scripts/$(basename "$f")" || old=1; done
+      fi
+      if [ -n "$old" ]; then
         echo "COPY: $COPY is older or newer than this skill: run /audit setup to update it"
       else echo "COPY: $COPY up to date"; fi
     else echo "COPY: none"; fi
@@ -106,6 +114,8 @@ case "${1:-}" in
     r="$(deny deny-remove 2>/dev/null)"; [ -n "$r" ] && echo "DENY RULES: $r"
     bash "$HERE/auto.sh" off
     echo "GUARD: left as it is (/audit guard turns it off)"
+    # Running from the project's own copy: removed last, on the line that ends the script.
+    if [ -f "$COPY/SKILL.md" ]; then echo "COPY: removed $COPY"; rm -rf "$COPY"; rmdir .github 2>/dev/null; exit 0; fi
     ;;
   ""|--*)
     AUTH=""; CI=1
@@ -121,10 +131,18 @@ case "${1:-}" in
     case "$rc" in 0) echo "DENY RULES: $r" ;; *) echo "DENY RULES: not added ($r)" ;; esac
     if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
       echo "GUARD: skipped (a web session; git hooks only work on your own computer)"
-    elif bash "$HERE/guard.sh" status 2>/dev/null | grep -qi 'guard on'; then
-      echo "GUARD: already on"
     else
-      bash "$HERE/guard.sh" on 2>&1 | sed 's/^/GUARD: /' | head -n 2
+      # Also when it's already on: that repairs a hook whose guard.sh moved or is outdated.
+      # Never weaken a guard that is set to strict.
+      g="$(bash "$HERE/guard.sh" status 2>/dev/null)"
+      case "$g" in
+        *"from the shared hook"*)
+          m=""; case "$g" in *strict*) m=--strict ;; esac
+          # Refreshes the guard's script; its "add this line" is left out, as the line is there.
+          bash "$HERE/guard.sh" on $m >/dev/null 2>&1; echo "GUARD: already on, from the shared hook" ;;
+        *strict*) bash "$HERE/guard.sh" on --strict 2>&1 | sed 's/^/GUARD: /' ;;
+        *) bash "$HERE/guard.sh" on 2>&1 | sed 's/^/GUARD: /' ;;
+      esac
     fi
     S=CLAUDE_CODE_OAUTH_TOKEN; [ "$AUTH" = api ] && S=ANTHROPIC_API_KEY
     echo "YOUR TURN:"

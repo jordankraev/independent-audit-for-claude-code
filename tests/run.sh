@@ -786,10 +786,10 @@ grep -q "my own skill" "$H3/.claude/skills/audit/SKILL.md.bak" 2>/dev/null && ok
 repo proj; echo ".claude/" > .gitignore; commit; mkdir -p sub/deep; cd sub/deep
 o="$(bash "$SH" --project 2>&1)"
 cd "$W/proj"
-[ "$(git ls-files .claude | wc -l | tr -d ' ')" = 15 ] && [ -z "$(git status --porcelain -- .claude)" ] \
-  && ok "--project from a subfolder with .claude ignored commits the 15 files" || bad "--project commit" "$o"
+[ "$(git ls-files .claude | wc -l | tr -d ' ')" = 17 ] && [ -z "$(git status --porcelain -- .claude)" ] \
+  && ok "--project from a subfolder with .claude ignored commits the 17 files" || bad "--project commit" "$o"
 has "$o" "audit-log.md and audit-findings.md would be gitignored" && ok "warns that the log would be ignored" || bad "ignore warning" "$o"
-[ "$(git log --oneline | wc -l | tr -d ' ')" = 3 ] && [ "$(git show --stat --format= HEAD | grep -c '|')" = 15 ] \
+[ "$(git log --oneline | wc -l | tr -d ' ')" = 3 ] && [ "$(git show --stat --format= HEAD | grep -c '|')" = 17 ] \
   && ok "the commit contains only the /audit files" || bad "commit contents" "$(git show --stat HEAD)"
 o="$(bash "$SH" --project 2>&1)"; has "$o" "Already committed" && ok "re-running --project is a no-op" || bad "rerun" "$o"
 # The installed project copy finds its own helpers.
@@ -818,7 +818,7 @@ d="$(cd "$W" && HOME="$W/nohome" CLAUDE_SKILL_DIR="$PL/skills/audit" bash -c "$L
 # foreign files are kept, and nothing outside .claude is touched.
 H3="$W/home3"; mkdir -p "$H3"; printf 'mine\n' > "$H3/keep.txt"
 HOME="$H3" bash "$HERE/dist/audit-for-claude-code.sh" >/dev/null 2>&1
-for f in collect.sh checkpoint.sh findings.sh rules.sh guard.sh ui.mjs undo.sh; do cmp -s "$HERE/src/$f" "$H3/.claude/skills/audit/scripts/$f" || bad "global install: $f differs or missing"; done
+for f in collect.sh checkpoint.sh findings.sh rules.sh guard.sh ui.mjs undo.sh ci-mode.md setup-mode.md; do cmp -s "$HERE/src/$f" "$H3/.claude/skills/audit/scripts/$f" || bad "global install: $f differs or missing"; done
 cmp -s "$HERE/src/auditor.md" "$H3/.claude/agents/auditor.md" && cmp -s "$HERE/dist/SKILL.md" "$H3/.claude/skills/audit/SKILL.md" && ok "the global installer installs every file as built" || bad "global install files"
 NEWEST="$(python3 -c "import sys; sys.path.insert(0, '$HERE'); import build; print(build.SCRIPTS[-1])" 2>/dev/null || echo ui.mjs)"
 d="$(cd "$W" && for d in .claude/skills/audit/scripts "$H3/.claude/skills/audit/scripts" "$H3/.claude/audit"; do [ -f "$d/$NEWEST" ] && echo "$d" && break; done)"
@@ -889,6 +889,9 @@ ST="$(bash "$C" --snapshot)"; : > .gitignore; printf 'a2\n' > a.js; EN="$(bash "
 o="$(bash "$U" "$ST" "$EN")"; rc=$?
 [ "$rc" -ne 0 ] && has "$o" "NOT UNDONE" && has "$o" ".gitignore" && [ "$(cat data/users.db)" = precious ] && [ "$(cat a.js)" = a2 ] \
   && ok "undo refuses a stage that changed .gitignore, and deletes nothing" || bad "undo gitignore" "$o"
+# An edit of the same size, saved right after a commit, is still seen (git's "racy" index).
+m=0; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do printf 'a\n' > r.js; git add r.js; printf 'b\n' > r.js; [ "$(git show "$(bash "$C" --snapshot):r.js")" = b ] || m=$((m + 1)); done
+[ "$m" = 0 ] && ok "a snapshot sees a same-size edit saved right after a commit" || bad "racy snapshot" "$m of 20 missed"
 # A change after the check that only flips the executable bit counts as a change.
 repo und3; printf 'a\n' > run.sh; commit; ST="$(bash "$C" --snapshot)"; printf 'b\n' > run.sh; EN="$(bash "$C" --snapshot)"; chmod +x run.sh
 o="$(bash "$U" "$ST" "$EN")"; has "$o" "NOT UNDONE" && [ -x run.sh ] && ok "undo notices a file made executable after the check" || bad "undo exec bit" "$o"
@@ -1000,6 +1003,15 @@ repo hook3; mkdir -p .claude; printf '{ // comment\n}\n' > .claude/settings.json
 o="$(bash "$AU" on)"; has "$o" "HOOK: not added" && [ ! -e .claude/hooks/audit-stop.sh ] && grep -q '// comment' .claude/settings.json \
   && ok "settings that aren't plain JSON are left alone" || bad "settings jsonc" "$o"
 
+# SKILL.md points at the parts it leaves out, and each of them ships with the helpers.
+o=""; for f in ci-mode.md setup-mode.md; do
+  grep -q "$f" "$HERE/dist/SKILL.md" || o="$o SKILL.md doesn't name $f;"
+  cmp -s "$HERE/src/$f" "$HERE/plugins/independent-audit/skills/audit/scripts/$f" || o="$o the plugin lacks $f;"
+  python3 -c "import sys,zipfile; sys.exit('audit/scripts/$f' not in zipfile.ZipFile(sys.argv[1]).namelist())" "$HERE/dist/audit-skill.zip" || o="$o the zip lacks $f;"
+  grep -q '{{' "$HERE/src/$f" && o="$o $f has an unfilled placeholder;"
+done
+[ -z "$o" ] && ok "the parts read only when needed ship with the skill" || bad "skill parts" "$o"
+
 repo setup1; git remote add origin git@github.com:acme/site.git
 o="$(CLAUDE_CODE_REMOTE=true bash "$SU")"
 [ -f .github/workflows/independent-audit.yml ] && [ -f .github/audit/scripts/collect.sh ] && [ -f .github/audit/SKILL.md ] \
@@ -1008,11 +1020,46 @@ grep -q 'secrets.CLAUDE_CODE_OAUTH_TOKEN' .github/workflows/independent-audit.ym
   && ok "the workflow uses the subscription token by default" || bad "setup oauth" "$(grep -n 'secrets\.\|__' .github/workflows/independent-audit.yml)"
 bash "$SU" --api-key >/dev/null; grep -q 'anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}' .github/workflows/independent-audit.yml \
   && ok "--api-key switches it to an API key" || bad "setup api"
+# The pull request's own packages and scripts run in a job of their own, with no secret, no token
+# to write with and none left by the checkout; the job that has them never runs project code.
+WF=.github/workflows/independent-audit.yml
+job() { awk -v j="  $1:" '$0 == j {on=1; next} /^  [a-z]+:$/ {on=0} on' "$WF"; }
+o="$(job checks | grep -E 'github\.token|GH_TOKEN|secrets\.|write$')"
+[ -z "$o" ] && [ -n "$(job checks | grep 'npm ci')" ] && [ "$(grep -c 'persist-credentials: false' "$WF")" = 2 ] \
+  && ok "the job that runs the project's packages has no secret and no write token" || bad "checks job" "$o"
+o="$(job audit | grep -v 'collect\.sh --excludes' | grep -E 'npm |pnpm|yarn|npx|collect\.sh|hashFiles|scripts/\*')"
+[ -z "$o" ] && [ -n "$(job audit | grep 'GH_TOKEN')" ] && ok "the job with the token runs no project code" || bad "audit job" "$o"
+[ -f .github/audit/scripts/ci-mode.md ] && grep -q 'scripts/ci-mode.md' .github/audit/SKILL.md && grep -q '5. CI mode' "$WF" && ok "the workflow's instructions are in the copy" || bad "ci-mode in copy"
+echo old > .github/audit/scripts/ci-mode.md; o="$(bash "$SU" status)"; has "$o" "older or newer" && ok "setup status notices an outdated helper in the copy" || bad "setup stale" "$o"
+bash "$SU" --api-key >/dev/null; echo old >> .github/audit/auditor.md; o="$(bash "$SU" status)"; has "$o" "older or newer" && ok "and an outdated auditor.md" || bad "setup stale auditor" "$o"
+bash "$SU" --api-key >/dev/null
 o="$(bash "$SU" status)"; has "$o" "CI: on" && has "$o" "DENY RULES: on" && has "$o" "up to date" && ok "setup status" || bad "setup status" "$o"
 echo 'mine' > .github/workflows/independent-audit.yml; o="$(bash "$SU")"; has "$o" "isn't /audit's" && [ "$(cat .github/workflows/independent-audit.yml)" = mine ] \
   && ok "a workflow of the user's own isn't overwritten" || bad "setup foreign wf" "$o"
 rm .github/workflows/independent-audit.yml; bash "$SU" >/dev/null; o="$(bash "$SU" off)"
 [ ! -e .github ] && [ ! -e .claude/settings.json ] && [ ! -e CLAUDE.md ] && ok "setup off removes everything it added" || bad "setup off" "$o $(find .github .claude -type f 2>/dev/null)"
+
+# Re-running setup keeps a strict guard, and passes on all of the guard's own instructions.
+repo setup2; bash "$GS" on --strict >/dev/null; o="$(CLAUDE_CODE_REMOTE= bash "$SU")"
+has "$o" "GUARD: " && has "$(bash "$GS" status)" "strict" && ok "setup leaves a strict guard strict" || bad "setup strict" "$o"
+repo setup3; git config core.hooksPath .husky; o="$(CLAUDE_CODE_REMOTE= bash "$SU")"; has "$o" "guard.sh. check" && ok "setup shows the line to add when the project has its own hooks" || bad "setup husky" "$o"
+repo setup5; printf '#!/bin/sh\n' > "$W/shared-hook"; chmod +x "$W/shared-hook"; ln -sf "$W/shared-hook" .git/hooks/pre-push
+bash "$GS" on | grep 'guard.sh. check' | sed 's/^ *//' >> "$W/shared-hook"; o="$(CLAUDE_CODE_REMOTE= bash "$SU")"
+has "$o" "GUARD: already on, from the shared hook" && ! has "$o" "add this line" && ok "setup doesn't ask to add the guard twice to a shared hook" || bad "setup shared" "$o"
+# For a plugin install that also refreshes the guard's script kept in .git/audit-guard.
+PL="$W/x/.claude/plugins/ia/scripts"; mkdir -p "$PL"; cp "$HERE"/src/*.sh "$HERE"/src/*.md "$HERE"/src/*.yml "$PL/"
+CLAUDE_CODE_REMOTE= bash "$PL/setup.sh" >/dev/null 2>&1; cmp -s "$PL/guard.sh" .git/audit-guard/guard.sh && ok "and still refreshes a plugin install's guard script" || bad "setup shared plugin" "$(ls .git/audit-guard 2>&1)"
+# off, run from the project's own copy (a session without the skill), removes that copy too.
+repo setup4; CLAUDE_CODE_REMOTE=true bash "$SU" >/dev/null; o="$(bash .github/audit/scripts/setup.sh off)"
+[ ! -e .github ] && has "$o" "COPY: removed" && ok "setup off from the project's own copy removes it" || bad "setup off copy" "$o"
+# A newer version's hook replaces the old one.
+repo hook4; bash "$AU" on >/dev/null; echo '# old' >> .claude/hooks/audit-stop.sh; o="$(bash "$AU" status)"; o2="$(bash "$AU" on)"
+has "$o" "older Stop hook" && has "$o2" "HOOK: updated" && ! grep -q '^# old' .claude/hooks/audit-stop.sh && [ -x .claude/hooks/audit-stop.sh ] && has "$(bash "$AU" status)" "with the Stop hook" \
+  && ok "auto on updates an older hook" || bad "hook update" "$o / $o2"
+# Quick audits don't review everything, and names outside ASCII count too.
+repo hook5; bash "$AU" on >/dev/null; commit; bash "$K" ACCEPT "test" >/dev/null; commit; echo 'let x = 1' > файл.js; commit; touch -t 203001010000 файл.js
+o="$(stop)"; has "$o" "block" && ok "the hook sees changed files with non-ASCII names" || bad "hook cyrillic" "$o"
+echo 'let y = 2' > b.js; commit; bash "$K" QUICK "PASS: test" >/dev/null; o="$(stop)"; has "$o" "block" && ok "a quick audit doesn't count as covering the work" || bad "hook quick" "$o"
 
 repo ci1; mkdir -p .audit-ci; echo ".audit-ci/" >> .git/info/exclude; echo 'x=1' > a.js; commit
 AUDIT_BASE=HEAD~1 bash "$C" > .audit-ci/collect.txt 2>&1
@@ -1025,6 +1072,40 @@ bash "$CI" verdict PASS ok >/dev/null; CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAU
 rm -f .audit-ci/verdict.txt; o="$(CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAUDE=true REVIEW_OUTCOME=failure bash "$CI" gate 2>&1)"; rc=$?
 [ "$rc" = 1 ] && has "$o" "didn't finish" && ok "a review that didn't finish isn't counted as audited" || bad "ci gate unfinished" "$o"
 o="$(CHECKS_FAIL=no CHECKS_REVIEW=yes HAS_CLAUDE=false bash "$CI" gate 2>&1)" && has "$o" "review is off" && ok "without the secret, passing free checks pass" || bad "ci gate nokey" "$o"
+bash "$CI" verdict PASS ok >/dev/null; o="$(CHECKS_FAIL=yes CHECKS_REVIEW=yes HAS_CLAUDE=true bash "$CI" gate 2>&1)"; rc=$?; rm -f .audit-ci/verdict.txt
+[ "$rc" = 1 ] && ok "a PASS verdict can't outvote failing checks" || bad "ci gate outvote" "$o"
+o="$(CHECKS_FAIL= CHECKS_REVIEW= HAS_CLAUDE=true bash "$CI" gate 2>&1)"; rc=$?
+[ "$rc" = 1 ] && has "$o" "didn't finish" && ok "checks that never ran fail the check, and aren't 'nothing to review'" || bad "ci gate no checks" "$o"
+
+# The workflow's own steps, run here as GitHub would: a pull request that plants a verdict and
+# rewrites the audit's scripts is still audited by the base branch's copy.
+wfstep() { awk -v n="      - name: $1" '$0 == n {on=1; next} on && /^      - |^  [a-z]+:$/ {exit} on && /^        run: \|/ {r=1; next} on && r {sub(/^          /, ""); print}' "$2"; }
+repo wf1; WFT="$HERE/src/audit-workflow.yml"; CLAUDE_CODE_REMOTE=true bash "$SU" >/dev/null; commit; B="$(git rev-parse HEAD)"; git checkout -q -b pr
+echo 'x=1' > a.js; mkdir -p .audit-ci; echo 'PASS planted' > .audit-ci/verdict.txt; printf 'exit 0\n' > .github/audit/scripts/ci.sh; commit; P="$(git rev-parse HEAD)"
+OUT1="$W/out1"; : > "$OUT1"; wfstep "Free checks" "$WFT" > "$W/s1.sh"; { wfstep "Use the base branch's audit" "$WFT"; wfstep "Prepare" "$WFT"; } > "$W/s2.sh"
+long="$(printf '%070000d' 0)$(printf '%070000d' 0)"; printf '{"pull_request":{"title":"T $(touch pwned)","body":"%s"}}' "$long" > "$W/event.json"
+
+BASE_SHA="$B" AUDIT_COLLECT="$PWD/.audit-ci/collect.txt" GITHUB_OUTPUT="$OUT1" bash -e "$W/s1.sh" > "$W/log1" 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qx "review=yes" "$OUT1" && [ ! -e .audit-ci/verdict.txt ] && grep -q "gate)" .github/audit/scripts/ci.sh \
+  && ok "the workflow's checks use the base branch's audit, and drop a planted verdict" || bad "wf checks" "$(tail -5 "$W/log1"; cat "$OUT1")"
+COL="$(awk '/^collect<</ {d=substr($0, 10); on=1; next} on && $0 == d {exit} on' "$OUT1")"
+git reset -q --hard "$P"; : > "$W/out2"
+COLLECT="$COL" GITHUB_EVENT_PATH="$W/event.json" BASE_SHA="$B" AUDIT_COLLECT="$PWD/.audit-ci/collect.txt" GITHUB_OUTPUT="$W/out2" bash -e "$W/s2.sh" > "$W/log2" 2>&1; rc=$?
+[ "$rc" = 0 ] && grep -qx "base=$B" "$W/out2" && grep -q "^SNAPSHOT: $P" .audit-ci/collect.txt && grep -q "^STATUS: READY_FOR_REVIEW" .audit-ci/collect.txt \
+  && grep -q "changes the audit itself" .audit-ci/note.txt && [ ! -e .audit-ci/verdict.txt ] && [ ! -e pwned ] && grep -q "gate)" .github/audit/scripts/ci.sh \
+  && [ "$(cat .audit-ci/files.txt)" = a.js ] && grep -qx "code=yes" "$W/out2" && grep -q '^PULL REQUEST: T \$(touch' .audit-ci/goal.txt \
+  && ok "the audit job gets the checks' result, on the base branch's audit, and says the audit was changed" || bad "wf prepare" "$(cat "$W/log2" "$W/out2"; tail -4 .audit-ci/collect.txt)"
+# Checks that claim there's nothing to review don't stop the review when git shows changed code.
+git reset -q --hard "$P"; : > "$W/out3"
+COLLECT="STATUS: NOTHING_TO_AUDIT" GITHUB_EVENT_PATH="$W/event.json" BASE_SHA="$B" AUDIT_COLLECT="$PWD/.audit-ci/collect.txt" GITHUB_OUTPUT="$W/out3" bash -e "$W/s2.sh" > "$W/log3" 2>&1
+grep -qx "code=yes" "$W/out3" && grep -q "steps.prepare.outputs.code == 'yes'" "$WFT" && grep -q "always() && steps.restore.outcome == 'success'" "$WFT" \
+  && ok "the pull request's scripts can't skip the review, and nothing runs with the token unless the base audit is in place" || bad "wf forged" "$(cat "$W/log3" "$W/out3")"
+wfstep "Use the base branch's audit" "$WFT" > "$W/s3.sh"
+! BASE_SHA=1111111111111111111111111111111111111111 bash -e "$W/s3.sh" >/dev/null 2>&1 && ok "a missing base commit stops the audit job before anything runs with the token" || bad "wf no base"
+o="$(grep "BASE is the AUDIT_BASE" "$WFT")"; has "$o" "Never take these four" && ok "the review's range comes from git, not from the pull request's scripts" || bad "wf range"
+git checkout -q -B docs "$B"; echo '{}' > package-lock.json; commit; : > "$W/out4"
+COLLECT="STATUS: DEPS_ONLY" GITHUB_EVENT_PATH="$W/event.json" BASE_SHA="$B" AUDIT_COLLECT="$PWD/.audit-ci/collect.txt" GITHUB_OUTPUT="$W/out4" bash -e "$W/s2.sh" > "$W/log4" 2>&1
+grep -qx "code=no" "$W/out4" && ok "a pull request with only lockfiles needs no review" || bad "wf deps" "$(cat "$W/log4" "$W/out4")"
 else echo "  skip (node not installed)"; SKIPS=$((SKIPS + 1)); fi
 
 echo

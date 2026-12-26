@@ -127,3 +127,25 @@ Each line: ID | severity | kind | where | finding | dates
 - [x] d85eb | NIT | broken-flow | src/SKILL.template.md:65 | The lockfile-only recheck rule could close deps findings an auditor reported, not only ones from the package check | found 2026-11-28 @4305a80 | fixed 2026-11-28
 - [x] db693 | FIX | data-loss | src/ui.mjs:305 | A short verb after an object word (/poll_vote.php, /postLike, /cart_add.php, /vote-up) is followed again | found 2026-11-28 @110bbcf | fixed 2026-11-28
 - [x] 62bd6 | NIT | broken-flow | src/ui.mjs:296 | read-all matches inside words, skipping /blog/bread-allergy and similar | found 2026-11-28 @110bbcf | fixed 2026-11-28
+- [x] 4d9be | BLOCKER | secret | src/audit-workflow.yml:50 | Installed packages share the job with the steps that hold the GitHub and Claude tokens | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] e6b38 | FIX | secret | src/audit-workflow.yml:92 | Review step may run an unpinned npx package that no instruction describes | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 6eda0 | FIX | auth-check | src/ci.sh:112 | A planted or earlier PASS verdict file outvotes failing checks | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] f934f | FIX | auth-check | src/collect.sh:70 | A pull request can change the audit scripts that audit it, unmentioned | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 28340 | FIX | error-handling | src/ci.sh:125 | A failed install is reported as nothing to review | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] feecf | FIX | broken-flow | src/setup.sh:129 | Re-running setup turns a strict guard into warn | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 72997 | FIX | broken-flow | src/setup.sh:132 | Guard instructions cut off after two lines | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] ba0aa | FIX | broken-flow | src/auto.sh:100 | An older Stop hook is never updated | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 788a0 | FIX | broken-flow | src/stophook.sh:57 | Quick, UI and partial audits silence the Stop hook | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 31026 | FIX | i18n | src/stophook.sh:65 | Non-ASCII file names never trigger the Stop hook | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 648a7 | FIX | broken-flow | src/setup.sh:109 | setup off from the project's own copy leaves it behind silently | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 5e398 | FIX | other | src/setup.sh:95 | setup status never compares auditor.md | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 43276 | FIX | other | src/setup.sh:98 | setup status always says outdated when helpers are installed apart from the skill | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 558f7 | FIX | config | src/audit-workflow.yml:48 | corepack is missing from newer Node versions | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 0b594 | FIX | auth-check | src/audit-workflow.yml:92 | Allowed command pattern covers more scripts than CI mode needs | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 571f9 | NIT | other | build.py:7 | Docstring lists only .sh helpers | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] 0fef2 | FIX | secret | src/audit-workflow.yml:155 | Verdict step ran the pull request's own ci.sh with the token when Prepare failed early | found 2026-12-25 @e9bc4e4 | fixed 2026-12-25
+- [x] 795d8 | FIX | auth-check | src/audit-workflow.yml:136 | Forged checks output could skip the AI review and end as nothing to review | found 2026-12-25 @e9bc4e4 | fixed 2026-12-25
+- [x] c1b3c | FIX | broken-flow | src/setup.sh:138 | Setup no longer repaired a push guard whose guard.sh moved or was outdated | found 2026-12-25 @def6674 | fixed 2026-12-25
+- [x] d73cf | FIX | broken-flow | src/setup.sh:138 | Setup asks to add the guard line again to a shared hook that already has it | found 2026-12-25 @e9bc4e4 | fixed 2026-12-25
+- [ ] cf59e | FIX | broken-flow | src/setup.sh:139 | Setup on a shared hook didn't refresh a plugin install's guard script | found 2026-12-25 @5ae6a2a
+- [ ] 2d79c | FIX | data-loss | src/collect.sh:89 | Snapshot could miss a same-size edit saved in the same moment as a commit | found 2026-12-25 @5ae6a2a

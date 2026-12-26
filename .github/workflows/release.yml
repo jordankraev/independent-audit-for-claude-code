@@ -8,9 +8,15 @@ on:
     tags: ['v*']
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
+  # Nothing is published unless the build check, the lint and every test pass, on Linux and macOS.
+  test:
+    uses: ./.github/workflows/test.yml
   release:
+    needs: test
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

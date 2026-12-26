@@ -6,7 +6,7 @@
 
 <p align="center">
 <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-D9FF43?style=flat-square&labelColor=0A0A0D"></a>
-<img alt="Version 1.8" src="https://img.shields.io/badge/version-1.8-D9FF43?style=flat-square&labelColor=0A0A0D">
+<img alt="Version 1.9" src="https://img.shields.io/badge/version-1.9-D9FF43?style=flat-square&labelColor=0A0A0D">
 <a href="benchmark/"><img alt="Benchmark: 30 PRs" src="https://img.shields.io/badge/benchmark-30%20real%20PRs-D9FF43?style=flat-square&labelColor=0A0A0D"></a>
 <a href="https://jordankraev.com/audit"><img alt="Page" src="https://img.shields.io/badge/page-jordankraev.com%2Faudit-D9FF43?style=flat-square&labelColor=0A0A0D"></a>
 </p>
@@ -128,7 +128,7 @@ The checkpoint is a private git ref plus a log in `.claude/audit-log.md` that yo
 
 ### Pull requests (`/audit setup`)
 
-`/audit setup` copies the skill into `.github/audit/` and adds `.github/workflows/independent-audit.yml`. On every pull request it runs your typecheck, lint, tests and build plus the secret scan, which needs no key. With a `CLAUDE_CODE_OAUTH_TOKEN` secret (your Claude subscription: run `claude setup-token`) or, with `/audit setup --api-key`, an `ANTHROPIC_API_KEY` secret, it also runs the step audit with [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions): inline comments on blockers and fixes, one summary comment that each run replaces, and a failed check on a blocker. Drafts wait until they're ready. Pull requests from forks get the free checks only, because GitHub doesn't give them secrets. The workflow uses the job's own `GITHUB_TOKEN`, so the Claude GitHub App isn't needed. Run `/audit setup` again to update the copy, and `/audit setup off` to remove it.
+`/audit setup` copies the skill into `.github/audit/` and adds `.github/workflows/independent-audit.yml`. On every pull request it runs your typecheck, lint, tests and build plus the secret scan, which needs no key. With a `CLAUDE_CODE_OAUTH_TOKEN` secret (your Claude subscription: run `claude setup-token`) or, with `/audit setup --api-key`, an `ANTHROPIC_API_KEY` secret, it also runs the step audit with [Claude Code GitHub Actions](https://code.claude.com/docs/en/github-actions): inline comments on blockers and fixes, one summary comment that each run replaces, and a failed check on a blocker. Drafts wait until they're ready. Pull requests from forks get the free checks only, because GitHub doesn't give them secrets. The workflow uses the job's own `GITHUB_TOKEN`, only in the job that never runs your project's code, so the Claude GitHub App isn't needed. Run `/audit setup` again to update the copy, and `/audit setup off` to remove it.
 
 The Stop hook runs wherever Claude Code reads the repository's `.claude/settings.json`: on your computer, in Remote Control, and in single-repository web sessions. Threads in a claude.ai project don't run repository hooks, so there the CLAUDE.md block does the job alone.
 
@@ -136,7 +136,7 @@ The Stop hook runs wherever Claude Code reads the repository's `.claude/settings
 
 Edit only `src/`, then `python3 build.py` (writes `dist/` and `plugins/`), `npm test` (the regression tests), `npm run lint` (bash 3.2 and BSD compatibility). CI runs the tests on Linux and macOS.
 
-To release: bump `VERSION` in `build.py`, add a CHANGELOG entry and `docs/releases/vX.Y.md` (plus an optional one-line `vX.Y.title`), and merge to main. The release workflow then publishes `vX.Y` with the skill zip and the installer attached.
+To release: bump `VERSION` in `build.py`, add a CHANGELOG entry and `docs/releases/vX.Y.md` (plus an optional one-line `vX.Y.title`), and merge to main. The release workflow runs the lint and all tests on Linux and macOS, then publishes `vX.Y` with the skill zip and the installer attached.
 
 ## Credits
 
